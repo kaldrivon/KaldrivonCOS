@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Version matches the tag
         run: |
@@ -67,7 +67,8 @@ jobs:
         env:
           CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
         run: |
-          OUT=$(charmcraft upload charm/${CHARM}_*.charm --format=json)
+          cd charm                    # charmcraft wants its project directory as cwd, even for store commands
+          OUT=$(charmcraft upload ${CHARM}_*.charm --format=json)
           echo "$OUT"
           echo "CHARM_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
 
@@ -75,11 +76,11 @@ jobs:
         env:
           CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
         run: |
-          ROCK=$(ls containers/*.rock)
+          ROCK=$(ls "$PWD"/containers/*.rock)
           sudo rockcraft.skopeo --insecure-policy copy "oci-archive:${ROCK}" "docker-daemon:smo-observability:${VERSION}"
           ID=$(docker image inspect --format '{{.Id}}' "smo-observability:${VERSION}")
           echo "image $ID"
-          OUT=$(charmcraft upload-resource "$CHARM" "$RESOURCE" --image="$ID" --format=json)
+          OUT=$(cd charm && charmcraft upload-resource "$CHARM" "$RESOURCE" --image="$ID" --format=json)
           echo "$OUT"
           echo "RES_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
 
@@ -88,6 +89,7 @@ jobs:
           CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
           CHANNEL: ${{ github.event.inputs.channel || 'latest/edge' }}
         run: |
+          cd charm
           charmcraft release "$CHARM" --revision="$CHARM_REV" --channel="$CHANNEL" --resource="$RESOURCE:$RES_REV"
           charmcraft status "$CHARM"
           {
