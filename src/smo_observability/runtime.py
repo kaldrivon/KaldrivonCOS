@@ -259,14 +259,53 @@ class Runtime:
             if wake is not None and wake.is_set():
                 wake.clear()
 
+    # ------------------------------------------------------------------ own-subscription record (crash recovery)
+    def _sub_file(self):
+        d = self.settings.state_dir
+        return d / f"subscription-{self.settings.source.id}.json" if d else None
+
+    def _remember_subscription(self, url: Optional[str]) -> None:
+        f = self._sub_file()
+        if f is None:
+            return
+        import json
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if url:
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"url": url, "created": time.time()}))
+            tmp.replace(f)
+        elif f.exists():
+            f.unlink()
+
+    async def cleanup_orphan_subscription(self) -> Optional[str]:
+        """Delete the subscription a previous process created and could not delete (crash, kill, node loss)."""
+        import json
+        f = self._sub_file()
+        if f is None or not f.exists() or not self.fault:
+            return None
+        try:
+            url = json.loads(f.read_text()).get("url")
+        except ValueError:
+            url = None
+        if url and url.startswith(self.fault.base + "/subscriptions/"):
+            self.fault.subscription_url = url
+            await self.drop_subscription()
+            return url
+        self._remember_subscription(None)
+        return None
+
     async def _subscription_loop(self) -> None:
         bo = Backoff()
         src = self.settings.source.id
+        if self.leader:
+            with suppress(Exception):
+                await self.cleanup_orphan_subscription()
         while not self._stop.is_set():
             delay = 60.0
             if self.leader and self.fault and self.supported(FAULT_IF) and not self.fault.subscription_url:
                 try:
                     url = await self.fault.subscribe(self.callback_secret)
+                    self._remember_subscription(url)
                     self.m.subscription_active.labels(src, FAULT_IF).set(1)
                     self.events.emit("subscription.created", source=src, interface=FAULT_IF, subscription=url)
                     self._reconcile_now.set()            # close the gap between the last poll and the subscription
@@ -298,6 +337,7 @@ class Runtime:
             url = self.fault.subscription_url
             try:
                 await self.fault.unsubscribe()
+                self._remember_subscription(None)
                 self.events.emit("subscription.deleted", source=self.settings.source.id, interface=FAULT_IF,
                                  subscription=url)
             except Exception as e:  # noqa: BLE001

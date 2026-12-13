@@ -90,6 +90,13 @@ async def test_foreign_file_host_not_followed(producer, runtime_factory):
     await rt.client.aclose()
 
 
+async def test_file_host_rewrite(producer, runtime_factory):
+    rt = runtime_factory(pm_files={"rewrite_file_hosts": ["10.9.9.9"]})
+    assert rt.files.resolve("https://10.9.9.9:8770/3GPPManagement/files/a.xml") == "https://smo.test/3GPPManagement/files/a.xml"
+    assert rt.files.resolve("https://other/x") == "https://other/x"
+    await rt.client.aclose()
+
+
 async def test_subscription_and_notifications_end_to_end(producer, runtime_factory):
     rt = runtime_factory(fault={"subscribe": True, "callback_base_url": "https://connector.test:8080"})
     await rt.rediscover()

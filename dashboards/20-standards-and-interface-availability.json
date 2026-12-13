@@ -1,0 +1,282 @@
+{
+  "uid": "kdv-smo-20",
+  "title": "Kaldrivon SMO Observability / 20 Standards and Interface Availability",
+  "description": "Which standardized interfaces the source offers (capability discovery) and whether the connector can reach them now. 'Supported' means the interface answered in the standard's shape; it does not mean certified conformance.",
+  "tags": [
+    "kaldrivon",
+    "smo-observability",
+    "telecom"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "prometheusds",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "lokids",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "source",
+        "label": "Source",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheusds}"
+        },
+        "query": {
+          "query": "label_values(smo_interface_up, source)",
+          "refId": "source"
+        },
+        "definition": "label_values(smo_interface_up, source)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Kaldrivon SMO Observability",
+      "type": "dashboards",
+      "tags": [
+        "smo-observability"
+      ],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "table",
+      "title": "Interface status",
+      "description": "",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "max by (interface) (smo_interface_supported{source=~\"$source\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "max by (interface) (smo_interface_up{source=~\"$source\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "B"
+        },
+        {
+          "expr": "time() - max by (interface) (smo_interface_last_success_timestamp_seconds{source=~\"$source\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Offered|Reachable"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "YES",
+                        "color": "green"
+                      },
+                      "0": {
+                        "text": "NO",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds since last success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "merge"
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "interface": "Interface",
+              "Value #A": "Offered",
+              "Value #B": "Reachable",
+              "Value #C": "Seconds since last success"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "title": "Interface reference",
+      "description": "",
+      "id": 3,
+      "datasource": null,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Interface | Specification | Data |\n|---|---|---|\n| 3gpp-fault-mns | 3GPP TS 28.532 Fault Supervision MnS | Active alarms, notifications |\n| 3gpp-prov-mns | 3GPP TS 28.532 Provisioning MnS, TS 28.622 NRM | Allowlisted MO attributes, intent reports |\n| 3gpp-file-data-reporting-mns | 3GPP TS 28.532 + TS 32.435 XML | PM measurement files |\n| tmf639-resource-inventory | TM Forum TMF639 v4 | Network function list |\n| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n\nGaps and missing interfaces: see `docs/INTEROPERABILITY-GAPS.md` in the connector repository."
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Reachability history",
+      "description": "",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "smo_interface_up{source=~\"$source\"}",
+          "legendFormat": "{{interface}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineInterpolation": "stepAfter"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  }
+}

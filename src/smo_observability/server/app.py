@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 FAULT_IF = "3gpp-fault-mns"
 
 
-def build(rt: "Runtime") -> Starlette:
+def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = True) -> Starlette:
     s = rt.settings
     src = s.source.id
     ves_pw = None
@@ -94,6 +94,16 @@ def build(rt: "Runtime") -> Starlette:
                 rt.request_reconcile()
         return Response(status_code=204)
 
+    async def admin_reconcile(req: Request):
+        """Loopback only (Juju action / operator on the pod): re-read the alarm list now. Read-only toward the
+        producer."""
+        if not req.client or req.client.host not in ("127.0.0.1", "::1"):
+            return PlainTextResponse("forbidden", 403)
+        if not rt.leader:
+            return JSONResponse({"leader": False, "queued": False})
+        rt.request_reconcile()
+        return JSONResponse({"leader": True, "queued": True})
+
     def ves_authorized(req: Request) -> bool:
         if not s.ves.basic_auth_user:
             return True
@@ -140,10 +150,13 @@ def build(rt: "Runtime") -> Starlette:
                 rt.m.notifications.labels(src, ves.INTERFACE, "invalid").inc()
         return Response(status_code=202)
 
-    routes = [Route("/metrics", metrics), Route("/healthz", healthz), Route("/readyz", readyz),
-              Route("/capabilities", capabilities),
-              Route("/notifications/3gpp/fault/{secret}", fault_notification, methods=["POST"])]
-    if s.ves.enabled:
+    routes = [Route("/healthz", healthz), Route("/readyz", readyz)]
+    if metrics_routes:
+        routes += [Route("/metrics", metrics), Route("/capabilities", capabilities),
+                   Route("/admin/reconcile", admin_reconcile, methods=["POST"])]
+    if callback_routes:
+        routes.append(Route("/notifications/3gpp/fault/{secret}", fault_notification, methods=["POST"]))
+    if callback_routes and s.ves.enabled:
         routes += [Route("/eventListener/v7", ves_event, methods=["POST"]),
                    Route("/eventListener/v7/eventBatch", ves_event, methods=["POST"])]
     return Starlette(routes=routes)

@@ -41,27 +41,36 @@ async def _run(path: str) -> int:
         from .coordination.lease import LeaseElector
         elector = LeaseElector(s.coordination.lease_name, s.coordination.namespace, s.coordination.lease_duration_s,
                                on_change=rt.set_leader)
-    app = build(rt)
-    cfg = uvicorn.Config(app, host=s.server.host, port=s.server.port, log_level="warning", access_log=False,
-                         ssl_certfile=str(s.server.tls_cert_file) if s.server.tls_cert_file else None,
-                         ssl_keyfile=str(s.server.tls_key_file) if s.server.tls_key_file else None,
-                         lifespan="off")
-    server = uvicorn.Server(cfg)
-    server.install_signal_handlers = lambda: None
+    tls = bool(s.server.tls_cert_file)
+    servers = [uvicorn.Server(uvicorn.Config(build(rt, metrics_routes=True, callback_routes=not tls),
+                                             host=s.server.host, port=s.server.port, log_level="warning",
+                                             access_log=False, lifespan="off"))]
+    if tls:
+        servers.append(uvicorn.Server(uvicorn.Config(build(rt, metrics_routes=False, callback_routes=True),
+                                                     host=s.server.host, port=s.server.tls_port, log_level="warning",
+                                                     access_log=False, lifespan="off",
+                                                     ssl_certfile=str(s.server.tls_cert_file),
+                                                     ssl_keyfile=str(s.server.tls_key_file))))
+    else:
+        rt.events.emit("server.no_tls", level="warning",
+                       detail="notification callbacks are served over plain HTTP; configure server.tls_cert_file")
+    for sv in servers:
+        sv.install_signal_handlers = lambda: None
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         with suppress(NotImplementedError):
             loop.add_signal_handler(sig, stop.set)
     await rt.start()
-    tasks = [asyncio.create_task(server.serve(), name="http")]
+    tasks = [asyncio.create_task(sv.serve(), name=f"http-{i}") for i, sv in enumerate(servers)]
     if elector:
         tasks.append(asyncio.create_task(elector.run(), name="lease"))
     await stop.wait()
     if elector:
         await elector.release()
     await rt.stop()                     # deletes the connector's own subscription
-    server.should_exit = True
+    for sv in servers:
+        sv.should_exit = True
     for t in tasks:
         with suppress(asyncio.CancelledError, Exception):
             await asyncio.wait_for(t, timeout=10)

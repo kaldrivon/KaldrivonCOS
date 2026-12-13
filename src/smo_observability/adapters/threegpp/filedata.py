@@ -39,8 +39,14 @@ class FileDataReporting:
             return False
         return (u.host, u.port) == (self.root.host, self.root.port) or u.host in self.s.pm_files.allowed_file_hosts
 
+    def resolve(self, url: str) -> str:
+        u = httpx.URL(url)
+        if u.host in self.s.pm_files.rewrite_file_hosts:
+            return str(u.copy_with(scheme=self.root.scheme, host=self.root.host, port=self.root.port))
+        return url
+
     async def fetch(self, info: dict) -> bytes:
-        url = info["fileLocation"]
+        url = self.resolve(info["fileLocation"])
         if not self.same_origin(url):
             raise PermissionError(f"file location on another host is not followed: {httpx.URL(url).host}")
         size = info.get("fileSize")

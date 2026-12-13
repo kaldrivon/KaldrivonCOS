@@ -1,0 +1,179 @@
+name: smo-observability-k8s
+type: charm
+title: Kaldrivon SMO Observability Connector
+summary: Standards-based telecom observability for the Canonical Observability Stack.
+description: |
+  Reads fault, performance, inventory and intent information from an SMO, OSS or network management system
+  through published standardized interfaces (3GPP TS 28.532 Fault Supervision / Provisioning / file data reporting
+  MnS, TS 32.435 measurement files, TS 28.312 intent reports, TM Forum TMF639, ONAP VES) and exposes it to the
+  Canonical Observability Stack: metrics to Prometheus, events to Loki, dashboards to Grafana.
+  Read-only toward the managed network: it never acknowledges or clears alarms or changes configuration.
+links:
+  source: https://github.com/kaldrivon/KaldrivonCOS
+  issues: https://github.com/kaldrivon/KaldrivonCOS/issues
+
+base: ubuntu@24.04
+platforms:
+  amd64:
+
+parts:
+  charm:
+    plugin: charm
+    source: .
+    build-packages: [git]
+
+assumes:
+  - k8s-api
+  - juju >= 3.4
+
+containers:
+  connector:
+    resource: connector-image
+
+resources:
+  connector-image:
+    type: oci-image
+    description: OCI image of the connector (containers/rockcraft.yaml or containers/Dockerfile)
+    upstream-source: ghcr.io/kaldrivon/smo-observability:0.1.0
+
+provides:
+  metrics-endpoint:
+    interface: prometheus_scrape
+    description: Prometheus scrapes the connector's /metrics and receives its alert rules.
+  grafana-dashboard:
+    interface: grafana_dashboard
+    description: Grafana receives the Kaldrivon SMO Observability dashboards.
+
+requires:
+  logging:
+    interface: loki_push_api
+    description: Pebble forwards the connector's structured events and logs to Loki.
+  certificates:
+    interface: tls-certificates
+    limit: 1
+    optional: true
+    description: Certificate for the HTTPS notification endpoint (TS 28.532 callbacks, VES).
+
+peers:
+  smo-peers:
+    interface: smo_observability_peers
+
+config:
+  options:
+    source-id:
+      type: string
+      default: smo
+      description: Short name of the management system, used as the `source` label on every metric and event.
+    mns-root:
+      type: string
+      default: ""
+      description: 3GPP MnSRoot (https), e.g. https://smo.example:8770/3GPPManagement
+    mns-version:
+      type: string
+      default: v1800
+      description: MnS version path segment the producer publishes (TS 32.158).
+    fault-mns-name:
+      type: string
+      default: FaultSupervisionMnS
+      description: Resource name of the Fault Supervision MnS below MnSRoot (change only if the producer differs).
+    tmf639-base:
+      type: string
+      default: ""
+      description: TM Forum TMF639 base URL (https), e.g. https://smo.example:8770/tmf-api/resourceInventoryManagement/v4
+    credentials-secret:
+      type: secret
+      description: |
+        Juju secret with key `token` (bearer token for the producer) and optionally `ves-password`.
+        juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials smo-observability-k8s
+    trusted-ca:
+      type: string
+      default: ""
+      description: PEM CA certificate(s) that sign the producer's certificate. Empty uses the system CAs.
+    fault-poll-interval:
+      type: int
+      default: 60
+      description: Seconds between full alarm-list reconciliations (10-3600).
+    fault-subscribe:
+      type: boolean
+      default: false
+      description: Create the connector's own Fault MnS subscription. Needs a token the producer lets subscribe and a reachable HTTPS callback.
+    callback-base-url:
+      type: string
+      default: ""
+      description: How the producer reaches the connector's HTTPS port, e.g. https://smo-observability.example:30443
+    inventory-interval:
+      type: int
+      default: 300
+      description: Seconds between inventory reads.
+    inventory-dns:
+      type: string
+      default: ""
+      description: Extra ManagedElement DNs to read over ProvMnS, separated by semicolons.
+    pm-interval:
+      type: int
+      default: 300
+      description: Seconds between PM file listings.
+    pm-rewrite-file-hosts:
+      type: string
+      default: ""
+      description: Comma-separated hosts in fileLocation to fetch through the MnSRoot host (NAT or certificate name mismatch).
+    measurement-allowlist:
+      type: string
+      default: ""
+      description: Comma-separated measurement names or prefixes ending in '*'. Empty keeps all.
+    max-pm-series:
+      type: int
+      default: 20000
+      description: Upper bound of exported PM series.
+    pm-per-object:
+      type: boolean
+      default: true
+      description: Keep the measured object (cell, port) as a label.
+    ves-enabled:
+      type: boolean
+      default: false
+      description: Accept VES 7.x events on the HTTPS port (/eventListener/v7).
+    ves-user:
+      type: string
+      default: ""
+      description: HTTP Basic user expected from the VES sender (password in the credentials secret, key ves-password).
+    intent-report-dns:
+      type: string
+      default: ""
+      description: TS 28.312 IntentReport DNs to read, separated by semicolons.
+    stale-after:
+      type: int
+      default: 900
+      description: Seconds after which collected data counts as stale.
+    log-level:
+      type: string
+      default: INFO
+      description: DEBUG, INFO, WARNING or ERROR.
+    ha-mode:
+      type: string
+      default: single
+      description: "single, or kubernetes-lease for active-standby with several units (needs `juju deploy --trust`)."
+    cross-domain-dashboard:
+      type: boolean
+      default: false
+      description: Also provision dashboard 21 (needs node-exporter / kube-state-metrics in the same Prometheus).
+
+actions:
+  check-connectivity:
+    description: Probe every configured standardized interface and report status (read-only).
+  discover-capabilities:
+    description: Run capability discovery now and show the result.
+  show-enabled-interfaces:
+    description: Show which adapters are enabled by configuration.
+  validate-config:
+    description: Validate the rendered connector configuration.
+  show-collection-statistics:
+    description: Show collection, notification and PM counters.
+  show-subscription-status:
+    description: Show the connector's own subscription state.
+  reconcile-alarms:
+    description: Ask the connector to re-read the full alarm list now (read-only toward the producer).
+  show-standards-coverage:
+    description: Show the standards behind each interface and the documented gaps.
+  diagnostic-report:
+    description: Sanitized diagnostic report (configuration without secrets, capabilities, counters).

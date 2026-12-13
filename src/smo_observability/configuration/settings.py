@@ -110,6 +110,11 @@ class PmFilesConfig(Strict):
     allowed_file_hosts: list[str] = Field(default_factory=list,
                                           description="Hosts besides the MnSRoot host that fileLocation may point to "
                                                       "(same TLS trust and token are used).")
+    rewrite_file_hosts: list[str] = Field(default_factory=list,
+                                          description="Hosts in fileLocation that are fetched through the MnSRoot "
+                                                      "host and port instead (NAT, proxies, or a producer that names "
+                                                      "itself by an address its certificate does not cover). Only "
+                                                      "the path of the location is kept.")
 
 
 class VesConfig(Strict):
@@ -138,8 +143,13 @@ class CardinalityConfig(Strict):
 
 
 class ServerConfig(Strict):
+    """`port`: plain HTTP for /metrics, /healthz, /readyz, /capabilities (cluster-internal scraping).
+    `tls_port`: HTTPS for notification callbacks (and health), used when a certificate is configured. Without a
+    certificate the callbacks are served on `port` too, which is only acceptable in a closed lab."""
+
     host: str = "0.0.0.0"
     port: int = Field(8080, ge=1, le=65535)
+    tls_port: int = Field(8443, ge=1, le=65535)
     tls_cert_file: Optional[Path] = None
     tls_key_file: Optional[Path] = None
     max_body_bytes: int = Field(2_000_000, ge=10_000, le=50_000_000)
@@ -162,6 +172,9 @@ class Settings(Strict):
     cardinality: CardinalityConfig = Field(default_factory=CardinalityConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
     coordination: CoordinationConfig = Field(default_factory=CoordinationConfig)
+    state_dir: Optional[Path] = Field(None, description="Small state kept across process restarts (the connector's "
+                                                       "own subscription URL, so an orphan left by a crash is "
+                                                       "deleted at the next start). Unset: nothing persisted.")
     stale_after_s: int = Field(900, ge=60, le=86400)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 

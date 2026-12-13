@@ -109,3 +109,17 @@ async def test_runtime_leadership_switch(producer, runtime_factory):
     rt.set_leader(False)
     assert rt.sink.events("leadership.changed")[-1]["leader"] is False
     await rt.client.aclose()
+
+
+async def test_orphan_subscription_deleted_after_crash(tmp_path, producer, runtime_factory):
+    over = {"fault": {"subscribe": True, "callback_base_url": "https://c.test"}, "state_dir": str(tmp_path)}
+    rt1 = runtime_factory(**over)
+    url = await rt1.fault.subscribe(rt1.callback_secret)
+    rt1._remember_subscription(url)
+    await rt1.client.aclose()                 # crash: no unsubscribe
+    assert len(producer.subscriptions) == 1
+    rt2 = runtime_factory(**over)
+    assert await rt2.cleanup_orphan_subscription() == url
+    assert producer.subscriptions == {}
+    assert not list(tmp_path.iterdir())
+    await rt2.client.aclose()

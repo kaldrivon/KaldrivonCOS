@@ -1,0 +1,131 @@
+# Kaldrivon SMO Observability: Prometheus alert rules.
+# Thresholds are EXAMPLE operational values, not 3GPP or O-RAN requirements. Tune them to your network.
+# The connector forwards these to Prometheus through the Juju `metrics-endpoint` relation; COS adds Juju topology
+# labels (juju_model, juju_application, ...). Runbook URLs point at docs/TROUBLESHOOTING.md in the repository.
+#
+# Avoid double alerting: MiniSMO (or any SMO) already alerts on individual network alarms. These rules alert on
+# aggregates (counts, rates, staleness) and on the observability chain itself, not on each network alarm.
+groups:
+  - name: smo-observability-network
+    rules:
+      - alert: SmoCriticalAlarmsActive
+        expr: sum by (source) (smo_alarms_active{severity="CRITICAL"}) > 0
+        for: 2m
+        labels: {severity: critical, domain: fault}
+        annotations:
+          summary: "{{ $labels.source }}: {{ $value }} critical network alarm(s) active"
+          description: "Critical alarms reported by the Fault Supervision MnS. Details: dashboard 02 Fault Management."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#critical-alarms
+      - alert: SmoAlarmStorm
+        expr: sum by (source) (increase(smo_alarm_events_total{event="new",reason!="initial_sync"}[10m])) > 50
+        for: 0m
+        labels: {severity: warning, domain: fault}
+        annotations:
+          summary: "{{ $labels.source }}: alarm storm ({{ $value | humanize }} new alarms in 10 min)"
+          description: "Example threshold 50 per 10 minutes."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#alarm-storm
+      - alert: SmoNetworkFunctionDisabled
+        expr: smo_managed_element_operational_state == 0
+        for: 5m
+        labels: {severity: major, domain: inventory}
+        annotations:
+          summary: "{{ $labels.nf }} operational state is disabled"
+          description: "Standardized operational state from TMF639 / ProvMnS."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#nf-disabled
+      - alert: SmoIntentNotFulfilled
+        expr: smo_intent_fulfilled == 0
+        for: 15m
+        labels: {severity: major, domain: intent}
+        annotations:
+          summary: "Intent {{ $labels.intent }} not fulfilled"
+          description: "Latest TS 28.312 IntentReport says NOT_FULFILLED."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#intent
+      - alert: SmoPerformanceDataMissing
+        expr: (time() - max by (source, nf) (smo_pm_period_end_timestamp_seconds)) > 3600
+        for: 10m
+        labels: {severity: warning, domain: performance}
+        annotations:
+          summary: "{{ $labels.nf }}: no new PM period for {{ $value | humanizeDuration }}"
+          description: "Example threshold 1 h. Check the producer's PM export / file reporting (GAP-03)."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#missing-pm
+      - alert: SmoHighPrbUtilisation
+        expr: smo_pm_measurement{measurement=~"RRU.PrbUsedDl|RRU.PrbUsedUl"} > 85
+        for: 30m
+        labels: {severity: warning, domain: performance}
+        annotations:
+          summary: "{{ $labels.nf }} {{ $labels.object }} {{ $labels.measurement }} = {{ $value }}"
+          description: >-
+            Example rule for producers that report TS 28.552 PRB usage. The measurement must be a percentage in your
+            network for the 85 threshold to make sense; adapt or drop the rule otherwise. No series: no alert.
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#prb
+
+  - name: smo-observability-chain
+    rules:
+      - alert: SmoInterfaceUnavailable
+        expr: smo_interface_up == 0
+        for: 5m
+        labels: {severity: major, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: {{ $labels.interface }} not reachable from the connector"
+          description: "Data from this interface is going stale. Not necessarily an SMO failure (network, TLS, token)."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#interface-unavailable
+      - alert: SmoAuthenticationFailing
+        expr: increase(smo_authentication_failures_total[15m]) > 0
+        for: 0m
+        labels: {severity: major, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: authentication failures on {{ $labels.interface }}"
+          description: "HTTP 401/403 from the producer. Token revoked, expired or with the wrong scope."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#authentication
+      - alert: SmoAlarmDataStale
+        expr: (time() - smo_alarm_last_reconcile_timestamp_seconds) > 900
+        for: 5m
+        labels: {severity: major, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: alarm list not synchronised for {{ $value | humanizeDuration }}"
+          description: "Dashboards may show an outdated alarm state."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#stale-data
+      - alert: SmoSubscriptionMissing
+        expr: smo_subscription_active == 0
+        for: 10m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: the connector has no active {{ $labels.interface }} subscription"
+          description: "Alarms are still reconciled by polling, with poll-interval delay."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#subscription
+      - alert: SmoNotificationsRejected
+        expr: sum by (source, interface) (increase(smo_notifications_received_total{result=~"invalid|rejected"}[15m])) > 5
+        for: 0m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: {{ $value }} invalid or rejected notifications on {{ $labels.interface }}"
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#notifications
+      - alert: SmoNoLeader
+        expr: sum(smo_leader) < 1
+        for: 2m
+        labels: {severity: critical, domain: connector}
+        annotations:
+          summary: "No connector replica is leader: nothing is collected"
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#leader
+      - alert: SmoCertificateExpiringSoon
+        expr: (smo_certificate_expiry_timestamp_seconds - time()) < 14 * 86400
+        for: 1h
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "Connector {{ $labels.certificate }} certificate expires in {{ $value | humanizeDuration }}"
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#certificates
+      - alert: SmoCollectionSlow
+        expr: histogram_quantile(0.95, sum by (le, source, interface) (rate(smo_collection_duration_seconds_bucket[15m]))) > 20
+        for: 15m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: {{ $labels.interface }} collection p95 {{ $value | humanizeDuration }}"
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#slow-collection
+      - alert: SmoPmSeriesLimitReached
+        expr: increase(smo_pm_series_dropped[30m]) > 0
+        for: 0m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: PM values dropped by the max_pm_series limit"
+          description: "Raise cardinality.max_pm_series or narrow the measurement allowlist."
+          runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#cardinality
