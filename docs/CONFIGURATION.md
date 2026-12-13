@@ -16,21 +16,29 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | `paths.file_data_reporting` | `fileDataReportingMnS` | |
 | `paths.*_version` | `mns_version` | Per-service version when they differ |
 | `tmf639_base` [tmf639-base] | — | TMF639 base URL, https only |
-| `token_file` / `token_env` | — | Bearer token location (file preferred) |
+| `tmf642_base` [tmf642-base] | — | TMF642 base URL, https only (alarm source alternative) |
+| `token_file` / `token_env` | — | Static bearer token location (file preferred) |
+| `oauth2.token_url` [oauth2-token-url] | — | OAuth 2.0 token endpoint (https). Replaces the static token |
+| `oauth2.client_id` [oauth2-client-id] | — | |
+| `oauth2.client_secret_file` | — | File with the client secret (charm: secret key `client-secret`) |
+| `oauth2.scope` [oauth2-scope] | — | Space-separated scopes |
+| `oauth2.auth_method` [oauth2-auth-method] | `client_secret_basic` | or `client_secret_post` (RFC 6749 2.3.1) |
 | `ca_file` [trusted-ca] | system CAs | CA that signs the producer's certificate. Verification cannot be disabled |
 | `client_cert_file`, `client_key_file` | — | Mutual TLS toward the producer |
 | `timeout_s` | 10 | Per request |
 | `max_concurrency` | 4 | Parallel requests to the producer |
 
-At least one of `mns_root` / `tmf639_base` is required.
+At least one of `mns_root` / `tmf639_base` / `tmf642_base` is required. With `oauth2`, tokens are fetched with
+the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_in`, and refreshed once after a 401.
 
 ## Adapters
 
 | Key | Default | Meaning |
 |---|---|---|
 | `fault.enabled` | true | |
+| `fault.interface` [fault-interface] | `3gpp-fault-mns` | Alarm source standard: `3gpp-fault-mns` or `tmf642-alarm-management` |
 | `fault.poll_interval_s` [fault-poll-interval] | 60 | Full alarm-list reconciliation |
-| `fault.subscribe` [fault-subscribe] | false | Own FaultMnS subscription (opt-in) |
+| `fault.subscribe` [fault-subscribe] | false | Own subscription (opt-in): TS 28.532 `/subscriptions` or TMF642 `/hub` |
 | `fault.callback_base_url` [callback-base-url] | — | How the producer reaches `:8443` |
 | `fault.nf_label` | true | Per-NF alarm counts |
 | `inventory.enabled` | true | |

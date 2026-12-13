@@ -1,6 +1,6 @@
 # Test report — connector 0.1.0
 
-Date: 2026-12-13. Environment: Linux x86_64 cloud workspace, Python 3.13. No Kubernetes, Juju, COS, Docker
+Date: 2026-12-13 (updated same day: TMF642, OAuth 2.0, hashes, SBOM). Environment: Linux x86_64 cloud workspace, Python 3.13. No Kubernetes, Juju, COS, Docker
 daemon or Prometheus/Grafana/Loki was available in the development environment.
 
 Result vocabulary: PASS · FAIL · SKIPPED · UNSUPPORTED · NOT EXECUTED · BLOCKED.
@@ -17,8 +17,13 @@ running Kaldrivon MiniSMO 0.7.1 backend. Mock results are never counted as inter
 | Unit — PM store, VES, intent reports (series cap, allowlist, missing ≠ 0, older period, VES faults, both TS 28.312 spellings) | 8 | PASS |
 | Integration (mock) — discovery, alarm sync, unauthorized, inventory TMF639 + ProvMnS allowlist, PM files, foreign file host, host rewrite, subscription + notifications through the HTTP server, VES Basic auth, other-vendor paths, standby exports nothing | 10 | PASS |
 | Resilience (mock) — missed clear, restart rebuild, transient 500s with backoff, unreachable producer, Lease single leader / takeover / stale write refused, leadership switch, orphan subscription cleanup | 7 | PASS |
-| Charm unit (ops.testing) — blocked states, https check, rendered config accepted by the connector schema, token file not in config, Pebble layer and checks, ports, TLS requirement for subscriptions, action | 6 | PASS |
-| **Total** | **54** | **54 PASS, 0 FAIL** |
+| Unit — OAuth 2.0 client credentials (Basic / POST client auth, scope, cache, refresh before expiry, 401 → one refresh + retry, non-bearer and error answers refused, config rules) | 6 | PASS |
+| Integration (mock) — TMF642: mapping, events, cleared history skipped, hub + events end-to-end, guard allows only hub lifecycle, config rule | 6 | PASS |
+| Charm unit (ops.testing) — blocked states, https check, rendered config accepted by the connector schema, token file not in config, Pebble layer and checks, ports, TLS requirement for subscriptions, action, OAuth2 + TMF642 rendering, TMF642 needs base | 8 | PASS |
+| **Total** | **68** | **68 PASS, 0 FAIL** |
+
+Supply chain: `pip install --require-hashes -r requirements.lock` in a clean venv + `pip check`: PASS;
+`tools/gen_sbom.py --check` (CycloneDX 1.5, 18 components): PASS.
 
 Static checks: `dashboards/check_queries.py` — 94 expressions, every `smo_*` metric exists, brackets balanced: PASS.
 `charm/sync_assets.py --check`: PASS. Clean venv install from `requirements.lock` + `pip check`: PASS.
@@ -49,6 +54,9 @@ server (`app.netconf.testserver --all-features --demo-events`, SYNTHETIC alarms 
 | L13 | VES re-emit from MiniSMO to the connector | NOT EXECUTED | receiver PASS on fixtures only |
 | L14 | Intent reports | NOT EXECUTED live | PASS on fixtures |
 | L15 | Demo Network NFs (DEMO-O-CU-CP, -O-CU-UP, -O-DU, -O-RU, DEMO-OCLOUD) | BLOCKED | the demo network's cloud-hosted lab NFs were not reachable from the development environment; the NETCONF test server was used instead |
+| L17 | TMF642 as alarm source: discovery, paged list, alarms by severity / NF | PASS | `tmf642-alarm-management: supported`, 6 active alarms read |
+| L18 | Own TMF642 hub subscription; events through the HTTPS callback; hub deleted on stop | PASS | 1 AlarmStateChangeEvent (clear) accepted; 0 hubs left after stop |
+| L19 | Missed raise events corrected by reconciliation | PASS (connector) / MiniSMO bug | 4 raises never sent by MiniSMO after NF delete + re-add (id reuse below its high-water mark); all 4 corrected by the next list read |
 | L16 | Read-only toward the producer | PASS (by construction) | the HTTP guard refuses everything but GET and the own-subscription POST/DELETE (unit-tested); MiniSMO's alarm list was unchanged by the connector during all runs |
 
 ## 3. Not executed in this environment
@@ -74,3 +82,5 @@ Larger networks are not measured; series count is bounded by `cardinality.max_pm
    `measObjLdn` values are not DNs (`interface eth0`) (GAP-12).
 3. Fault notifications carry no `objectInstance`; the connector re-reads the list to learn the object (GAP-13).
 4. Subscribing needs an OPERATE token, which also allows acknowledging and clearing (GAP-02).
+5. TMF642 `id` is a number instead of a string (GAP-14).
+6. Bug: raise events are not published after the newest alarm rows are deleted (see L19). Reported.

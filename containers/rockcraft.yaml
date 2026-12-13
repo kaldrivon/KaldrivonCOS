@@ -23,5 +23,5 @@ parts:
     plugin: python
     source: ..
     source-type: local
-    python-requirements: [requirements.lock]      # exact pins (see requirements.lock header)
+    python-requirements: [requirements.lock]      # exact pins with sha256 hashes: pip checks them
     stage-packages: [python3-venv, ca-certificates]

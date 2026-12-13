@@ -80,6 +80,9 @@ async def discover(s: Settings, c: GuardedClient) -> dict[str, Capability]:
         out["3gpp-fault-mns"] = Capability("3gpp-fault-mns", "3GPP TS 28.532", None, "not_configured", checked=now)
         out["3gpp-file-data-reporting-mns"] = Capability("3gpp-file-data-reporting-mns", "3GPP TS 28.532", None,
                                                          "not_configured", checked=now)
+    await probe("tmf642-alarm-management", "TM Forum TMF642 v4",
+                f"{str(src.tmf642_base).rstrip('/')}/alarm" if src.tmf642_base and s.fault.enabled else None,
+                need_list, params={"limit": 1})
     await probe("tmf639-resource-inventory", "TM Forum TMF639 v4",
                 f"{str(src.tmf639_base).rstrip('/')}/resource" if src.tmf639_base and s.inventory.use_tmf639 else None,
                 need_list, params={"limit": 1})

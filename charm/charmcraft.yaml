@@ -80,11 +80,35 @@ config:
       type: string
       default: ""
       description: TM Forum TMF639 base URL (https), e.g. https://smo.example:8770/tmf-api/resourceInventoryManagement/v4
+    tmf642-base:
+      type: string
+      default: ""
+      description: TM Forum TMF642 base URL (https), e.g. https://smo.example:8770/tmf-api/alarm/v4
+    fault-interface:
+      type: string
+      default: 3gpp-fault-mns
+      description: "Alarm source: 3gpp-fault-mns (needs mns-root) or tmf642-alarm-management (needs tmf642-base)."
+    oauth2-token-url:
+      type: string
+      default: ""
+      description: OAuth 2.0 token endpoint (https). When set, the connector uses the client credentials grant with oauth2-client-id and the secret key `client-secret` instead of a static token.
+    oauth2-client-id:
+      type: string
+      default: ""
+      description: OAuth 2.0 client id.
+    oauth2-scope:
+      type: string
+      default: ""
+      description: Space-separated OAuth 2.0 scopes to request (optional).
+    oauth2-auth-method:
+      type: string
+      default: client_secret_basic
+      description: client_secret_basic or client_secret_post.
     credentials-secret:
       type: secret
       description: |
-        Juju secret with key `token` (bearer token for the producer) and optionally `ves-password`.
-        juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials smo-observability-k8s
+        Juju secret with key `token` (static bearer token) or `client-secret` (OAuth 2.0), and optionally
+        `ves-password`. juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials smo-observability-k8s
     trusted-ca:
       type: string
       default: ""

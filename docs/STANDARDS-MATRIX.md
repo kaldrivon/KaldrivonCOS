@@ -29,14 +29,14 @@ verified citations.
 | PM push | VES `measurement` domain events | 3 | ONAP VES Event Listener 7.2.1, CommonEventFormat 30.x | `measurementFields.additionalMeasurements` | `adapters/ves/receiver.py` | Implemented, fixture-tested |
 | NF list | TMF639 Resource Inventory `GET /resource` | 2 | TM Forum TMF639 v4 (producer) | LogicalResource, `resourceCharacteristic` | `adapters/tmforum/tmf639.py` | Implemented, live-tested |
 | Intent fulfilment | ProvMnS `GET …/IntentReport=<id>` | 1 | 3GPP TS 28.312 V18.7.0 (producer) | IntentReport, intentFulfilmentInfo.fulfilmentStatus | `adapters/threegpp/intent.py` | Implemented (configured DNs), fixture-tested |
-| Alarms (TM Forum) | TMF642 v4.0.0 | 2 | TM Forum TMF642 v4.0.0 | — | — | Not implemented (3GPP FaultMnS chosen) |
+| Alarms (TM Forum) | TMF642 `GET /alarm`, own `POST/DELETE /hub` | 2 | TM Forum TMF642 v4 (producer: v4.0.0) | Alarm resource, TMF630 hub pattern, AlarmCreateEvent / AlarmStateChangeEvent / AlarmAttributeValueChangeEvent | `adapters/tmforum/tmf642.py` | Implemented (`fault.interface`), live-tested |
 | PM (TM Forum) | TMF628 v5.0.0 | 2 | TM Forum TMF628 v5.0.0 | — | — | Not implemented (needs connector-owned job) |
 | Data store access | RESTCONF | 1 | RFC 8040, RFC 7951, RFC 8528; topology module is the OpenDaylight-style `network-topology` draft model, not RFC 8345 | — | — | Not implemented |
 | MDA reports | ProvMnS MDAReport, Analytics files | 1 | 3GPP TS 28.104 V18.3.0 (producer) | — | — | Not implemented |
 | R1 services | CAPIF / R1AP | 2 + 1 | O-RAN R1AP, 3GPP TS 29.222 | — | — | Not implemented (GAP-06) |
 | O-Cloud | O2ims | 2 | O-RAN O2ims Interface | — | — | Not exposed by MiniSMO (GAP-04) |
 | Audit syslog | RFC 5424 over RFC 5425 | 1 (transport) + 4 (content) | RFC 5424, RFC 5425 | — | — | Deployment guidance only (GAP-08) |
-| Authentication | Bearer token | 1 | RFC 6750; token issuance is product-specific (MiniSMO API token) | — | `security/auth.py` | Implemented |
+| Authentication | Bearer token; OAuth 2.0 client credentials | 1 | RFC 6750; RFC 6749 §4.4 (client auth §2.3.1). Static token issuance is product-specific (MiniSMO API token) | — | `security/http.py`, `security/oauth.py` | Implemented (OAuth tested against a mock token server only) |
 | Transport security | TLS with CA validation, optional client cert | 1 | RFC 8446 (TLS 1.3) / TLS 1.2 | — | `security/tls.py` | Implemented; verification cannot be switched off |
 
 ## Monitoring-side interfaces (connector as producer)

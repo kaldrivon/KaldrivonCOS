@@ -83,3 +83,27 @@ def test_show_enabled_interfaces_action(tmp_path):
     c = ctx()
     c.run(c.on.action("show-enabled-interfaces"), st)
     assert c.action_results["ves"] == "True" and c.action_results["tmf639"] == "False"
+
+
+def test_oauth2_and_tmf642_render(tmp_path):
+    s = testing.Secret(tracked_content={"client-secret": "cs-value"}, owner=None)
+    con = container(tmp_path)
+    st = testing.State(leader=True, containers={con}, secrets={s},
+                       config={"tmf642-base": "https://nms:9443/tmf-api/alarm/v4", "fault-interface": "tmf642-alarm-management",
+                               "oauth2-token-url": "https://idp:8443/oauth2/token", "oauth2-client-id": "cos",
+                               "oauth2-scope": "alarm.read", "credentials-secret": s.id})
+    c = ctx()
+    c.run(c.on.pebble_ready(con), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["fault"]["interface"] == "tmf642-alarm-management"
+    assert cfg["source"]["oauth2"]["client_secret_file"].endswith("client-secret") and "token_file" not in cfg["source"]
+    assert (tmp_path / "secrets" / "client-secret").read_text() == "cs-value"
+    from smo_observability.configuration.settings import Settings
+    Settings.model_validate(cfg)
+
+
+def test_tmf642_interface_needs_base(tmp_path):
+    st = testing.State(containers={container(tmp_path)}, config={"mns-root": "https://smo/3GPPManagement",
+                                                                 "fault-interface": "tmf642-alarm-management"})
+    out = ctx().run(ctx().on.config_changed(), st)
+    assert out.unit_status == ops.BlockedStatus("fault-interface tmf642-alarm-management needs tmf642-base")

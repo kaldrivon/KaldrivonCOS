@@ -23,7 +23,8 @@ Kubernetes charm (`smo-observability-k8s`). Version 0.1.0.
 
 | Domain | Standard | Status |
 |---|---|---|
-| Alarms: list, counts, live notifications, reconciliation, MTTA / MTTC, storm indicators | 3GPP TS 28.532 Fault Supervision MnS | Implemented, live-tested with MiniSMO 0.7.1 |
+| Alarms: list, counts, live notifications, reconciliation, MTTA / MTTC, storm indicators | 3GPP TS 28.532 Fault Supervision MnS, or TM Forum TMF642 | Implemented, both live-tested with MiniSMO 0.7.1 |
+| Authentication | RFC 6750 bearer token, or OAuth 2.0 client credentials (RFC 6749) | Implemented; OAuth tested against a mock token server |
 | Performance: measurement files | 3GPP TS 28.532 file data reporting + TS 32.435 XML | Implemented, live-tested |
 | Performance: pushed measurements | ONAP VES 7.x (open-source specification) | Implemented, fixture-tested |
 | Inventory and allowlisted MO attributes | TM Forum TMF639 + 3GPP TS 28.532 ProvMnS | Implemented, live-tested |

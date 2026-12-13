@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
 COPY pyproject.toml README.md requirements.lock /src/
 COPY src /src/src
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
-    && /opt/venv/bin/pip install --no-cache-dir -r /src/requirements.lock \
+    && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /src/requirements.lock \
     && /opt/venv/bin/pip install --no-cache-dir --no-deps /src
 
 FROM ubuntu:24.04

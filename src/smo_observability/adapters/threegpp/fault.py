@@ -19,6 +19,9 @@ INTERFACE = "3gpp-fault-mns"
 
 
 class FaultMnS:
+    INTERFACE = INTERFACE
+    CALLBACK = "/notifications/3gpp/fault"
+
     def __init__(self, settings: Settings, client: GuardedClient):
         self.s = settings
         self.c = client
@@ -59,7 +62,7 @@ class FaultMnS:
         return out
 
     async def subscribe(self, secret: str) -> str:
-        cb = str(self.s.fault.callback_base_url).rstrip("/") + f"/notifications/3gpp/fault/{secret}"
+        cb = str(self.s.fault.callback_base_url).rstrip("/") + f"{self.CALLBACK}/{secret}"
         r = await self.c.request("POST", f"{self.base}/subscriptions",
                                  json={"consumerReference": cb, "timeTick": 60,
                                        "filter": {"notificationTypes": ["notifyNewAlarm", "notifyChangedAlarm",
@@ -74,6 +77,10 @@ class FaultMnS:
         else:
             raise ValueError("subscription created without Location header or id")
         return self.subscription_url
+
+    def owns(self, url: str) -> bool:
+        """True for a subscription URL of this service (used to clean up after a crash)."""
+        return url.startswith(self.base + "/subscriptions/")
 
     async def unsubscribe(self) -> None:
         if not self.subscription_url:

@@ -75,12 +75,20 @@ class SmoObservabilityCharm(ops.CharmBase):
     def _problems(self) -> list[str]:
         c = self.config
         out = []
-        for k in ("mns-root", "tmf639-base", "callback-base-url"):
+        for k in ("mns-root", "tmf639-base", "tmf642-base", "callback-base-url", "oauth2-token-url"):
             v = str(c.get(k) or "")
             if v and not v.startswith("https://"):
                 out.append(f"{k} must start with https://")
-        if not c.get("mns-root") and not c.get("tmf639-base"):
-            out.append("set mns-root and/or tmf639-base")
+        if not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
+            out.append("set mns-root, tmf639-base and/or tmf642-base")
+        if c.get("fault-interface") not in ("3gpp-fault-mns", "tmf642-alarm-management"):
+            out.append("fault-interface is 3gpp-fault-mns or tmf642-alarm-management")
+        elif c.get("fault-interface") == "tmf642-alarm-management" and not c.get("tmf642-base"):
+            out.append("fault-interface tmf642-alarm-management needs tmf642-base")
+        if c.get("oauth2-token-url") and not c.get("oauth2-client-id"):
+            out.append("oauth2-token-url needs oauth2-client-id")
+        if c.get("oauth2-auth-method") not in ("client_secret_basic", "client_secret_post"):
+            out.append("oauth2-auth-method is client_secret_basic or client_secret_post")
         if c.get("fault-subscribe") and not c.get("callback-base-url"):
             out.append("fault-subscribe needs callback-base-url")
         if c.get("ha-mode") not in ("single", "kubernetes-lease"):
@@ -97,8 +105,9 @@ class SmoObservabilityCharm(ops.CharmBase):
             content = self.model.get_secret(id=str(sid)).get_content(refresh=True)
         except (ops.SecretNotFoundError, ops.ModelError):
             return None, "credentials-secret not found or not granted to this application"
-        if not content.get("token"):
-            return None, "credentials-secret has no `token` key"
+        key = "client-secret" if self.config.get("oauth2-token-url") else "token"
+        if not content.get(key):
+            return None, f"credentials-secret has no `{key}` key"
         return content, None
 
     def _tls(self) -> tuple[Optional[str], Optional[str]]:
@@ -114,8 +123,16 @@ class SmoObservabilityCharm(ops.CharmBase):
         """The connector configuration (same schema as the standalone YAML; see docs/CONFIGURATION.md)."""
         c = self.config
         source: dict = {"id": str(c["source-id"]), "mns_version": str(c["mns-version"]),
-                        "token_file": f"{SECRETS}/token",
                         "paths": {"fault": str(c["fault-mns-name"])}}
+        if c.get("oauth2-token-url"):
+            source["oauth2"] = {"token_url": str(c["oauth2-token-url"]), "client_id": str(c["oauth2-client-id"]),
+                                "client_secret_file": f"{SECRETS}/client-secret",
+                                "auth_method": str(c["oauth2-auth-method"]),
+                                **({"scope": str(c["oauth2-scope"])} if c.get("oauth2-scope") else {})}
+        else:
+            source["token_file"] = f"{SECRETS}/token"
+        if c.get("tmf642-base"):
+            source["tmf642_base"] = str(c["tmf642-base"])
         if c.get("mns-root"):
             source["mns_root"] = str(c["mns-root"])
         if c.get("tmf639-base"):
@@ -124,7 +141,8 @@ class SmoObservabilityCharm(ops.CharmBase):
             source["ca_file"] = f"{CONF_DIR}/trusted-ca.pem"
         cfg = {
             "source": source,
-            "fault": {"poll_interval_s": int(c["fault-poll-interval"]), "subscribe": bool(c["fault-subscribe"]),
+            "fault": {"interface": str(c["fault-interface"]),
+                      "poll_interval_s": int(c["fault-poll-interval"]), "subscribe": bool(c["fault-subscribe"]),
                       **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {})},
             "inventory": {"interval_s": int(c["inventory-interval"]), "dns": _split(c["inventory-dns"], ";")},
             "pm_files": {"interval_s": int(c["pm-interval"]), "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ",")},
@@ -190,7 +208,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             except OSError:
                 logger.warning("optional dashboard 21 missing from the charm")
         changed = False
-        changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
+        if self.config.get("oauth2-token-url"):
+            changed |= self._push(f"{SECRETS}/client-secret", creds["client-secret"], secret=True)
+        else:
+            changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
         if creds.get("ves-password"):
             changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
         ca = str(self.config.get("trusted-ca") or "").strip()
@@ -302,7 +323,10 @@ class SmoObservabilityCharm(ops.CharmBase):
 
     def _act_show_enabled_interfaces(self, event: ops.ActionEvent) -> None:
         cfg = self.render(False, bool(self._tls()[0]))
-        event.set_results({"fault-mns": str(bool(cfg["source"].get("mns_root"))),
+        event.set_results({"alarm-interface": cfg["fault"]["interface"],
+                           "fault-mns": str(bool(cfg["source"].get("mns_root"))),
+                           "tmf642": str(bool(cfg["source"].get("tmf642_base"))),
+                           "auth": "oauth2-client-credentials" if cfg["source"].get("oauth2") else "static-token",
                            "fault-subscription": str(cfg["fault"]["subscribe"]),
                            "file-data-reporting": str(bool(cfg["source"].get("mns_root"))),
                            "tmf639": str(bool(cfg["source"].get("tmf639_base"))),

@@ -44,6 +44,11 @@ juju config smo-observability-k8s credentials-secret=$SECRET
 # rotation: juju update-secret smo-credentials token=<NEW>   (charm restarts the service)
 ```
 
+OAuth 2.0 instead of a static token: put the client secret under the key `client-secret` and set
+`juju config smo-observability-k8s oauth2-token-url=https://<IDP>/oauth2/token oauth2-client-id=<ID> oauth2-scope="<SCOPES>"`.
+
+TMF642 as the alarm source: `juju config smo-observability-k8s tmf642-base=https://<HOST>/tmf-api/alarm/v4 fault-interface=tmf642-alarm-management`.
+
 The charm writes the token to `/etc/smo-observability/secrets/token` (mode 0600, workload user) inside the
 workload container; it never appears in `juju config`, the rendered configuration or logs.
 

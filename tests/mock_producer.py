@@ -28,6 +28,8 @@ class MockProducer:
         self.root, self.version, self.fault_name, self.token = root, version, fault_name, token
         self.alarms: dict[str, dict] = {}
         self.subscriptions: dict[str, dict] = {}
+        self.hubs: dict[str, dict] = {}
+        self.history: dict[str, dict] = {}          # cleared alarms a TMF642 producer may still list
         self.files: dict[str, bytes] = {}
         self.mois: dict[str, dict] = {}
         self.resources: list[dict] = []
@@ -48,6 +50,7 @@ class MockProducer:
         a = self.alarms.pop(aid)
         a["perceivedSeverity"] = "CLEARED"
         a["alarmClearedTime"] = now()
+        self.history[aid] = a
         return a
 
     def add_nf(self, dn: str, name: str, nf_type: str, op: str = "enable"):
@@ -131,6 +134,36 @@ class MockProducer:
             c = self.files.get(req.path_params["name"])
             return Response(c, media_type="application/xml") if c is not None else Response(status_code=404)
 
+        def tmf(aid, a):
+            sev = a["perceivedSeverity"].lower()
+            return {"id": aid, "@type": "Alarm", "alarmType": "communicationsAlarm",
+                    "perceivedSeverity": sev, "probableCause": a["probableCause"],
+                    "specificProblem": a["specificProblem"], "state": "cleared" if sev == "cleared" else "raised",
+                    "ackState": a["ackState"].lower(), "alarmRaisedTime": a["alarmRaisedTime"],
+                    "alarmChangedTime": a["alarmChangedTime"], "alarmClearedTime": a.get("alarmClearedTime"),
+                    "alarmedObject": {"id": a["objectInstance"], "@type": "AlarmedObject"}}
+
+        async def tmf_alarms(req):
+            if (g := await guard(req)):
+                return g
+            rows = [tmf(k, v) for k, v in self.alarms.items()] + [tmf(k, v) for k, v in self.history.items()]
+            off, lim = int(req.query_params.get("offset", 0)), int(req.query_params.get("limit", 100))
+            return JSONResponse(rows[off:off + lim], headers={"X-Total-Count": str(len(rows))})
+
+        async def tmf_hub(req):
+            if (g := await guard(req)):
+                return g
+            body = await req.json()
+            hid = str(next(self._ids))
+            self.hubs[hid] = body
+            return JSONResponse({"id": hid, **body}, 201, headers={"Location": f"/tmf-api/alarm/v4/hub/{hid}"})
+
+        async def tmf_hub_delete(req):
+            if (g := await guard(req)):
+                return g
+            self.hubs.pop(req.path_params["hid"], None)
+            return Response(status_code=204)
+
         async def resources(req):
             if (g := await guard(req)):
                 return g
@@ -144,4 +177,7 @@ class MockProducer:
             Route(f"{fb}/subscriptions/{{sid}}", unsubscribe, methods=["DELETE"]),
             Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
             Route(f"{self.root}/files/{{name}}", file),
-            Route("/tmf-api/resourceInventoryManagement/v4/resource", resources)])
+            Route("/tmf-api/resourceInventoryManagement/v4/resource", resources),
+            Route("/tmf-api/alarm/v4/alarm", tmf_alarms),
+            Route("/tmf-api/alarm/v4/hub", tmf_hub, methods=["POST"]),
+            Route("/tmf-api/alarm/v4/hub/{hid}", tmf_hub_delete, methods=["DELETE"])])

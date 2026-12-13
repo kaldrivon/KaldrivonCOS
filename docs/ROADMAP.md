@@ -4,17 +4,16 @@
 
 - First real Juju / COS deployment from LAB-QUICKSTART; fix what differs; record outputs in TEST-REPORT.
 - Run `promtool check rules` and render every dashboard in Grafana; Loki queries against real Pebble labels.
-- Hashes in `requirements.lock`; SBOM (CycloneDX) and image build in CI; image signing.
+- Image build in CI; image signing. (Done: hashes in `requirements.lock`, CycloneDX SBOM checked in CI.)
 - Live tests with the MiniSMO Demo Network (DEMO-O-CU-CP / -O-CU-UP / -O-DU / -O-RU / DEMO-OCLOUD), VES re-emit
   and intents.
 
 ## 0.2
 
-- OAuth 2.0 client-credentials token fetching and refresh (RFC 6749 §4.4) for producers that require it.
+- OAuth 2.0 against real identity providers (implemented and mock-tested in 0.1.0); private_key_jwt client auth (RFC 7523).
 - notifyFileReady subscription (TS 28.532) instead of listing only.
 - PM history: Prometheus remote write with the original period timestamps, so earlier periods in a file are kept.
 - CM change notifications (NtfSubscriptionControl) as Loki events, opt-in.
-- TMF642 alarm adapter as an alternative FM source.
 - OTLP export of events (OpenTelemetry Collector) alongside Pebble log forwarding.
 
 ## 0.3

@@ -17,11 +17,12 @@ from typing import Awaitable, Callable, Optional
 import httpx
 from prometheus_client import CollectorRegistry
 
-from .adapters.threegpp.fault import INTERFACE as FAULT_IF, FaultMnS
+from .adapters.threegpp.fault import FaultMnS
 from .adapters.threegpp.filedata import INTERFACE as FILE_IF, FileDataReporting
 from .adapters.threegpp.intent import INTERFACE as INTENT_IF, IntentReports, IntentStatus
 from .adapters.threegpp.provisioning import INTERFACE as PROV_IF, ProvMnS
 from .adapters.tmforum.tmf639 import INTERFACE as TMF639_IF, Tmf639
+from .adapters.tmforum.tmf642 import Tmf642Alarms
 from .collection import pm_xml
 from .collection.backoff import Backoff
 from .configuration.settings import Settings
@@ -47,9 +48,14 @@ class Runtime:
         self.registry = CollectorRegistry()
         self.m = Instruments(self.registry)
         self.events = events or EventSink(on_emit=lambda r: self.m.events_emitted.labels(r["event"]).inc())
-        self.client = GuardedClient(s.source, FaultMnS.write_patterns(s), transport=transport)
+        fault_cls = Tmf642Alarms if s.fault.interface == Tmf642Alarms.INTERFACE else FaultMnS
+        self.client = GuardedClient(s.source, fault_cls.write_patterns(s), transport=transport)
         self.sem = asyncio.Semaphore(s.source.max_concurrency)
-        self.fault = FaultMnS(s, self.client) if s.source.mns_root else None
+        if fault_cls is Tmf642Alarms:
+            self.fault = Tmf642Alarms(s, self.client)
+        else:
+            self.fault = FaultMnS(s, self.client) if s.source.mns_root else None
+        self.fault_if = fault_cls.INTERFACE
         self.prov = ProvMnS(s, self.client) if s.source.mns_root else None
         self.files = FileDataReporting(s, self.client) if s.source.mns_root else None
         self.tmf639 = Tmf639(s, self.client) if s.source.tmf639_base else None
@@ -129,11 +135,11 @@ class Runtime:
 
     # ------------------------------------------------------------------ collection cycles (one pass each)
     async def sync_alarms(self) -> dict:
-        alarms = await self._timed(FAULT_IF, self.fault.alarms)
+        alarms = await self._timed(self.fault_if, self.fault.alarms)
         res = self.alarms.reconcile(alarms)
         with suppress(Exception):
-            self.alarm_count_reported = await self._timed(FAULT_IF, self.fault.alarm_count)
-        self._ok(FAULT_IF)
+            self.alarm_count_reported = await self._timed(self.fault_if, self.fault.alarm_count)
+        self._ok(self.fault_if)
         return res
 
     async def sync_inventory(self) -> int:
@@ -287,7 +293,7 @@ class Runtime:
             url = json.loads(f.read_text()).get("url")
         except ValueError:
             url = None
-        if url and url.startswith(self.fault.base + "/subscriptions/"):
+        if url and self.fault.owns(url):
             self.fault.subscription_url = url
             await self.drop_subscription()
             return url
@@ -302,16 +308,16 @@ class Runtime:
                 await self.cleanup_orphan_subscription()
         while not self._stop.is_set():
             delay = 60.0
-            if self.leader and self.fault and self.supported(FAULT_IF) and not self.fault.subscription_url:
+            if self.leader and self.fault and self.supported(self.fault_if) and not self.fault.subscription_url:
                 try:
                     url = await self.fault.subscribe(self.callback_secret)
                     self._remember_subscription(url)
-                    self.m.subscription_active.labels(src, FAULT_IF).set(1)
-                    self.events.emit("subscription.created", source=src, interface=FAULT_IF, subscription=url)
+                    self.m.subscription_active.labels(src, self.fault_if).set(1)
+                    self.events.emit("subscription.created", source=src, interface=self.fault_if, subscription=url)
                     self._reconcile_now.set()            # close the gap between the last poll and the subscription
                     bo.reset()
                 except Exception as e:  # noqa: BLE001
-                    self._fail(FAULT_IF, e)
+                    self._fail(self.fault_if, e)
                     delay = bo.next_delay()
             elif not self.leader and self.fault and self.fault.subscription_url:
                 await self.drop_subscription()
@@ -338,12 +344,12 @@ class Runtime:
             try:
                 await self.fault.unsubscribe()
                 self._remember_subscription(None)
-                self.events.emit("subscription.deleted", source=self.settings.source.id, interface=FAULT_IF,
+                self.events.emit("subscription.deleted", source=self.settings.source.id, interface=self.fault_if,
                                  subscription=url)
             except Exception as e:  # noqa: BLE001
                 self.events.emit("subscription.delete_failed", level="warning", source=self.settings.source.id,
                                  subscription=url, reason=str(e)[:200])
-            self.m.subscription_active.labels(self.settings.source.id, FAULT_IF).set(0)
+            self.m.subscription_active.labels(self.settings.source.id, self.fault_if).set(0)
 
     def set_leader(self, leader: bool) -> None:
         self.leader = leader
@@ -364,7 +370,7 @@ class Runtime:
         t = self._tasks
         t.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
         if self.fault and s.fault.enabled:
-            t.append(asyncio.create_task(self._loop("fault", FAULT_IF, s.fault.poll_interval_s, self.sync_alarms,
+            t.append(asyncio.create_task(self._loop("fault", self.fault_if, s.fault.poll_interval_s, self.sync_alarms,
                                                     self._reconcile_now), name="fault"))
             if s.fault.subscribe:
                 t.append(asyncio.create_task(self._subscription_loop(), name="fault-subscription"))

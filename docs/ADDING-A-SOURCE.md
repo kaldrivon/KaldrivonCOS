@@ -9,7 +9,7 @@ Ask the vendor (or read their northbound interface documentation) for:
 
 | Need | Standard to ask for | What to collect |
 |---|---|---|
-| Alarms | 3GPP TS 28.532 Fault Supervision MnS (REST / OpenAPI solution set) | MnSRoot URL, MnS name and version in the path, auth method |
+| Alarms | 3GPP TS 28.532 Fault Supervision MnS (REST / OpenAPI solution set), or TM Forum TMF642 | MnSRoot URL or TMF642 base, MnS name and version in the path, auth method |
 | Inventory | TM Forum TMF639 Resource Inventory, and/or 3GPP ProvMnS reads | base URL; whether resources carry a 3GPP DN |
 | PM files | TS 28.532 file data reporting MnS + TS 32.435 XML | whether files are produced periodically |
 | PM push | ONAP VES 7.x measurement events | whether the system can send to an external collector |
@@ -42,9 +42,24 @@ shape). Every adapter that is not `supported` is skipped at run time; the rest k
 
 ## 3. Authentication beyond bearer tokens
 
-0.1.0 sends an RFC 6750 bearer token from a file and supports mutual TLS. Systems that require an OAuth 2.0
-client-credentials flow need a token refresher in front (or a later connector version, see ROADMAP). Never
-disable TLS verification; give the system's CA in `ca_file`.
+Supported: a static RFC 6750 bearer token from a file, OAuth 2.0 client credentials (RFC 6749 4.4: `source.oauth2`
+with token URL, client id, secret file, scope, Basic or POST client authentication), and mutual TLS. Never disable
+TLS verification; give the system's CA in `ca_file`. Example for a TMF642-only system with OAuth:
+
+```yaml
+source:
+  id: vendor-oss
+  tmf642_base: https://oss.example.net/tmf-api/alarm/v4
+  tmf639_base: https://oss.example.net/tmf-api/resourceInventoryManagement/v4
+  oauth2:
+    token_url: https://idp.example.net/oauth2/token
+    client_id: cos-connector
+    client_secret_file: /etc/smo-observability/secrets/client-secret
+    scope: "alarm.read inventory.read"
+  ca_file: /etc/smo-observability/ca/vendor-ca.pem
+fault:
+  interface: tmf642-alarm-management
+```
 
 ## 4. Several systems at once
 

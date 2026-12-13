@@ -30,6 +30,23 @@ class PathsConfig(Strict):
     file_data_reporting_version: Optional[str] = Field(None, pattern=r"^v[0-9]{1,4}$")
 
 
+class OAuth2Config(Strict):
+    """OAuth 2.0 client credentials grant (RFC 6749 4.4). Replaces token_file / token_env when set."""
+
+    token_url: HttpUrl
+    client_id: str = Field(min_length=1, max_length=256)
+    client_secret_file: Path
+    scope: Optional[str] = Field(None, max_length=1024)
+    auth_method: Literal["client_secret_basic", "client_secret_post"] = "client_secret_basic"
+
+    @field_validator("token_url")
+    @classmethod
+    def _https(cls, v):
+        if v.scheme != "https":
+            raise ValueError("the token endpoint must use https")
+        return v
+
+
 class SourceConfig(Strict):
     """One standards-based management system (an SMO, OSS or NMS)."""
 
@@ -39,16 +56,18 @@ class SourceConfig(Strict):
     mns_version: str = Field("v1800", pattern=r"^v[0-9]{3,4}$",
                              description="MnS version path segment (TS 32.158); the producer decides it.")
     paths: PathsConfig = Field(default_factory=PathsConfig)
+    tmf642_base: Optional[HttpUrl] = Field(None, description="TMF642 base, e.g. https://smo:8443/tmf-api/alarm/v4")
     tmf639_base: Optional[HttpUrl] = Field(None, description="TMF639 base, e.g. https://smo:8443/tmf-api/resourceInventoryManagement/v4")
     token_file: Optional[Path] = None
     token_env: Optional[str] = None
+    oauth2: Optional[OAuth2Config] = None
     ca_file: Optional[Path] = Field(None, description="CA bundle used to verify the producer. System CAs when unset.")
     client_cert_file: Optional[Path] = None
     client_key_file: Optional[Path] = None
     timeout_s: float = Field(10.0, gt=0, le=120)
     max_concurrency: int = Field(4, ge=1, le=64)
 
-    @field_validator("mns_root", "tmf639_base")
+    @field_validator("mns_root", "tmf639_base", "tmf642_base")
     @classmethod
     def _https(cls, v):
         if v is not None and v.scheme != "https":
@@ -59,8 +78,10 @@ class SourceConfig(Strict):
     def _pair(self):
         if bool(self.client_cert_file) != bool(self.client_key_file):
             raise ValueError("client_cert_file and client_key_file are set together")
-        if not self.mns_root and not self.tmf639_base:
-            raise ValueError("give at least one of mns_root or tmf639_base")
+        if self.oauth2 and (self.token_file or self.token_env):
+            raise ValueError("use either oauth2 or token_file / token_env, not both")
+        if not self.mns_root and not self.tmf639_base and not self.tmf642_base:
+            raise ValueError("give at least one of mns_root, tmf639_base or tmf642_base")
         return self
 
     def mns_base(self, kind: str) -> str:
@@ -79,6 +100,9 @@ class SourceConfig(Strict):
 
 class FaultConfig(Strict):
     enabled: bool = True
+    interface: Literal["3gpp-fault-mns", "tmf642-alarm-management"] = Field(
+        "3gpp-fault-mns", description="Which standard to read alarms from: 3GPP TS 28.532 Fault Supervision MnS "
+                                      "(needs source.mns_root) or TM Forum TMF642 (needs source.tmf642_base).")
     poll_interval_s: int = Field(60, ge=10, le=3600, description="Full alarm-list reconciliation period.")
     subscribe: bool = Field(False, description="Create the connector's own FaultMnS subscription (needs a token "
                                                "the producer allows to subscribe). Off by default.")
@@ -177,6 +201,12 @@ class Settings(Strict):
                                                        "deleted at the next start). Unset: nothing persisted.")
     stale_after_s: int = Field(900, ge=60, le=86400)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @model_validator(mode="after")
+    def _fault_source(self):
+        if self.fault.enabled and self.fault.interface == "tmf642-alarm-management" and not self.source.tmf642_base:
+            raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
+        return self
 
 
 def load(path: str | Path) -> Settings:

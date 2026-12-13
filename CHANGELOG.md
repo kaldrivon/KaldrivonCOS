@@ -12,4 +12,7 @@ First version.
 - Grafana dashboards 01, 02, 03, 04, 06, 15, 19, 20 (+21 optional); Prometheus alert rules.
 - Juju charm `smo-observability-k8s` (prometheus_scrape, grafana_dashboard, loki_push_api, tls-certificates).
 - Ubuntu rock and Dockerfile; plain Kubernetes manifests.
+- TM Forum TMF642 as an alternative alarm source (list + own hub subscription), live-tested.
+- OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.
+- Hashes in `requirements.lock`, CycloneDX SBOM, both checked in CI.
 - Gap analysis and MiniSMO enhancement proposals; test report with live MiniSMO 0.7.1 evidence.

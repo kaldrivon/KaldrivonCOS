@@ -91,3 +91,13 @@ MiniSMO's notifyNewAlarm bodies have alarmId, alarmType, probableCause, perceive
 additionalText, but no objectInstance, and `href` points at the alarm resource. A consumer cannot place a new alarm
 on its managed object without re-reading the list.
 **Connector meanwhile:** an accepted notification without objectInstance triggers an immediate list read.
+
+### GAP-14 — TMF642 `id` is a number
+MiniSMO's TMF642 Alarm `id` is a JSON number (`"id": 7`); TMF642 / TMF630 define resource ids as strings.
+**Connector meanwhile:** converts to string. Minor; strict consumers generated from the OpenAPI may reject it.
+
+### Note — implementation bug found during live tests (not a standards gap)
+Raise events (ALARM_RAISED → notifyNewAlarm / AlarmCreateEvent) stop after the newest alarm rows are deleted
+(NF deletion), because new alarm ids are reused below MiniSMO's high-water mark. Reported to the MiniSMO
+maintainer on 2026-12-13. Evidence: `tests/interoperability/evidence/2026-12-13-minismo-0.7.1-tmf642-live.md`.
+The connector stays correct through reconciliation.

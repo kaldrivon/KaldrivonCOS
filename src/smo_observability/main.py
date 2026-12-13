@@ -88,7 +88,7 @@ async def _check(path: str, discover_only: bool) -> int:
         out = {"version": __version__, "source": s.source.id,
                "interfaces": {k: {"status": c.status, "standard": c.standard, "detail": c.detail} for k, c in caps.items()}}
         if not discover_only:
-            if rt.fault and rt.supported("3gpp-fault-mns"):
+            if rt.fault and rt.supported(rt.fault_if):
                 out["active_alarms"] = len(await rt.fault.alarms())
             if s.inventory.enabled:
                 out["managed_elements"] = await rt.sync_inventory()

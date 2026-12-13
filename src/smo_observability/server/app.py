@@ -27,17 +27,17 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
+from ..adapters.tmforum.tmf642 import event_to_notification
 from ..adapters.ves import receiver as ves
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
 
-FAULT_IF = "3gpp-fault-mns"
-
-
 def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = True) -> Starlette:
     s = rt.settings
     src = s.source.id
+    FAULT_IF = rt.fault_if  # noqa: N806 - label value of the configured alarm interface
+    tmf642 = FAULT_IF == "tmf642-alarm-management"
     ves_pw = None
     if s.ves.basic_auth_password_file:
         ves_pw = s.ves.basic_auth_password_file.read_text(encoding="utf-8").strip()
@@ -83,6 +83,12 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
             if not isinstance(b, dict):
                 rt.m.notifications.labels(src, FAULT_IF, "invalid").inc()
                 continue
+            if tmf642:                                   # TMF642 event -> the same lifecycle as TS 28.532
+                mapped = event_to_notification(b)
+                if mapped is None:
+                    rt.m.notifications.labels(src, FAULT_IF, "invalid").inc()
+                    continue
+                b = mapped[1]
             nt = str(b.get("notificationType") or "")
             res = rt.alarms.notify(nt, b)
             rt.m.notifications.labels(src, FAULT_IF, res).inc()
@@ -155,7 +161,8 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         routes += [Route("/metrics", metrics), Route("/capabilities", capabilities),
                    Route("/admin/reconcile", admin_reconcile, methods=["POST"])]
     if callback_routes:
-        routes.append(Route("/notifications/3gpp/fault/{secret}", fault_notification, methods=["POST"]))
+        cb = rt.fault.CALLBACK if rt.fault is not None else "/notifications/3gpp/fault"
+        routes.append(Route(cb + "/{secret}", fault_notification, methods=["POST"]))
     if callback_routes and s.ves.enabled:
         routes += [Route("/eventListener/v7", ves_event, methods=["POST"]),
                    Route("/eventListener/v7/eventBatch", ves_event, methods=["POST"])]

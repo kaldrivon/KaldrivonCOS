@@ -21,7 +21,7 @@ Classification legend: see `STANDARDS-MATRIX.md`.
 | 3 | 3GPP file data reporting MnS | `/3GPPManagement/fileDataReportingMnS/v1800` | TS 28.532 file data reporting | `GET /files?fileDataType=Performance\|Analytics&beginTime&endTime` → FileInfo with `fileLocation` | `POST /subscriptions` → notifyFileReady | PARTIALLY_SUPPORTED — files exist only after an export is produced (see GAP-03) |
 | 4 | PM measurement files | URL from `fileLocation` (`/3GPPManagement/files/<name>`) | TS 32.435 XML, names per TS 32.432 | `GET` the file | — | DOCUMENTED_NOT_VERIFIED for live content (parser verified on fixtures) |
 | 5 | VES re-emit of PM (MiniSMO → collector) | Collector URL set in MiniSMO | ONAP VES Event Listener 7.2.1 (open-source spec) | — | MiniSMO POSTs one `measurement` event per external NF per period (5/15/30/60 min), HTTPS only, optional HTTP Basic | DOCUMENTED_NOT_VERIFIED (receiver verified on fixtures) |
-| 6 | TMF642 Alarm Management v4.0.0 | `/tmf-api/alarm/v4` | TM Forum Open API | `GET /alarm`, `GET /alarm/{id}` | `POST /hub` (AlarmCreateEvent, AlarmStateChangeEvent, AlarmAttributeValueChangeEvent) | DOCUMENTED_NOT_VERIFIED — not used by connector 0.1.0 |
+| 6 | TMF642 Alarm Management v4.0.0 | `/tmf-api/alarm/v4` | TM Forum Open API | `GET /alarm`, `GET /alarm/{id}` | `POST /hub` (AlarmCreateEvent, AlarmStateChangeEvent, AlarmAttributeValueChangeEvent) | VERIFIED_SUPPORTED as alarm source (TEST-REPORT L17–L19); `id` is a JSON number where TMF642 defines a string (GAP-14) |
 | 7 | TMF639 Resource Inventory v4 | `/tmf-api/resourceInventoryManagement/v4` | TM Forum Open API | `GET /resource` (NFs as LogicalResource with `distinguishedName`, hardware as PhysicalResource) | `POST /hub` (ResourceStateChangeEvent) | VERIFIED_SUPPORTED as NF list source (see TEST-REPORT) |
 | 8 | TMF628 Performance Management v5.0.0 | `/tmf-api/performance/v5` | TM Forum Open API | `GET performanceMeasurement`, `GET measurementCollectionJob` | job creation (`POST measurementCollectionJob`) is a write | DOCUMENTED_NOT_VERIFIED — not used in 0.1.0 (would need the connector to own a job) |
 | 9 | RESTCONF | `/restconf`, `/.well-known/host-meta` | RFC 8040, RFC 7951, RFC 8528 mount | `GET …/network-topology:network-topology/topology=topology-netconf[/node=<NF>/yang-ext:mount/…]` | none | DOCUMENTED_NOT_VERIFIED — note the `network-topology` module is the OpenDaylight-style draft model, **not** RFC 8345 `ietf-network`; not used in 0.1.0 |
@@ -47,7 +47,7 @@ Classification legend: see `STANDARDS-MATRIX.md`.
 
 | Domain | Available standardized source in 0.7.1 | Connector 0.1.0 |
 |---|---|---|
-| Fault management | FaultSupervisionMnS (poll + notifications), TMF642 | Implemented (3GPP FaultMnS) |
+| Fault management | FaultSupervisionMnS (poll + notifications), TMF642 | Implemented: either, by configuration |
 | Performance | TS 32.435 files via file data reporting (when exported), VES re-emit (push), TMF628 (own job) | Implemented: file data reporting + TS 32.435, VES measurement receiver |
 | Inventory | TMF639 (NF list), ProvMnS per DN | Implemented: TMF639 list + ProvMnS BASE_ONLY reads with allowlist |
 | Configuration | ProvMnS per DN, RESTCONF mount | Partially: allowlisted ManagedElement attributes |
