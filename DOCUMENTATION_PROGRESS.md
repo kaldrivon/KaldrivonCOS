@@ -1,6 +1,6 @@
 # Documentation progress
 
-Updated: 2026-12-13 (session 2). The handbook is not complete until every row is DONE and the HTML/PDF editions
+Updated: 2026-12-13 (session 3). The handbook is not complete until every row is DONE and the HTML/PDF editions
 are built and checked.
 
 ## Reference documentation (docs/)
@@ -33,7 +33,7 @@ are built and checked.
 | 16 | Grafana dashboard engineering | TODO | |
 | 17 | Loki, events, logs (LogQL) | TODO | |
 | 18 | Ceph | TODO (conceptual unless a Ceph lab is built) | |
-| 19 | High availability | TODO | |
+| 19 | High availability | DRAFT 1 (uses live MiniSMO 0.7.1/0.7.2 evidence) | 2064 |
 | 20 | OpenStack and Sunbeam | TODO (conceptual) | |
 | 21 | Security and identity | TODO | |
 | 22 | Testing and delivery | TODO | |
@@ -47,5 +47,5 @@ are built and checked.
 | — | HTML edition (single file, offline, search, dark mode) | TODO | |
 | — | PDF edition | TODO | |
 
-Order of work next sessions: 4 (Python, using this code), 19, 21, 22, 25 (code-based), then deploy the lab and write
+Order of work next sessions: 4 (Python, using this code), 21, 22, 25 (code-based), then deploy the lab and write
 8–17, 23, 24 with real outputs, then 2, 3, 18, 20, 26, walkthroughs, references, HTML/PDF build.

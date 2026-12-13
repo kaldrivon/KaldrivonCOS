@@ -33,7 +33,7 @@ Markdown files once all chapters exist.
 | 16 | Grafana dashboard engineering | planned |
 | 17 | Loki, events and logs | planned |
 | 18 | Ceph and distributed storage | planned |
-| 19 | High availability and redundancy | planned |
+| 19 | [High availability and redundancy](19-high-availability.md) | draft 1 |
 | 20 | Canonical OpenStack and Sunbeam | planned |
 | 21 | Security and identity | planned |
 | 22 | Testing and software delivery | planned |
