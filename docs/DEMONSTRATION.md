@@ -14,7 +14,7 @@ one lab NF; Grafana open; a terminal in the VM.
 | 1 | Juju | `juju models`; `juju status -m cos` | COS Lite: Prometheus, Loki, Grafana, Alertmanager as charms |
 | 2 | MiniSMO | MiniSMO UI, *NETWORK > Network Functions* | Runs outside Kubernetes, on its own machine |
 | 3 | Connector | `juju status -m smo --relations` | One charm, three relations to COS, nothing MiniSMO-specific in it |
-| 4 | Discovery | `juju run smo-observability-k8s/0 discover-capabilities` | Which standards the SMO offers, found at run time |
+| 4 | Discovery | `juju run kaldrivon-smo-observability-k8s/0 discover-capabilities` | Which standards the SMO offers, found at run time |
 | 5 | Dashboards | Grafana → 20 Standards and Interface Availability, then 01 Overview | Arrived through the `grafana-dashboard` relation |
 | 6 | Inventory | 06 Network Function Inventory | From TM Forum TMF639 + 3GPP ProvMnS |
 | 7 | Performance | 04 RAN Performance, pick a measurement | TS 32.435 files via the 3GPP file data reporting MnS |
@@ -23,7 +23,7 @@ one lab NF; Grafana open; a terminal in the VM.
 | 10 | Clear | Clear it in MiniSMO's demo environment | The connector never clears alarms itself |
 | 11 | Lifecycle | 02 and 03: `alarm.cleared`, time to clear | |
 | 12 | Infra | 21 Cross-Domain (if enabled) | Time correlation, not root cause |
-| 13 | Recovery | `sudo k8s kubectl -n smo delete pod smo-observability-k8s-0`; watch 19 Connector Health | Pod back in seconds, state rebuilt from the SMO, no double counting |
+| 13 | Recovery | `sudo k8s kubectl -n smo delete pod kaldrivon-smo-observability-k8s-0`; watch 19 Connector Health | Pod back in seconds, state rebuilt from the SMO, no double counting |
 | 14 | Honesty slide | `docs/INTEROPERABILITY-GAPS.md` | What the standards / MiniSMO do not offer yet, and the proposals |
 
 Note: the Demo Network's NFs were not reachable from the development environment, so steps 8–11 with

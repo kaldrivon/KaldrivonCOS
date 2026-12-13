@@ -3,9 +3,9 @@
 Method: (1) is the connector up? (2) can it reach the interface? (3) does the producer have the data? (4) does
 COS receive it? Work along the chain; each step has a metric or command.
 
-Quick commands (Juju): `juju status smo-observability-k8s`, `juju debug-log --include smo-observability-k8s/0`,
-`juju run smo-observability-k8s/0 check-connectivity`, `juju run smo-observability-k8s/0 show-collection-statistics`,
-`juju ssh --container connector smo-observability-k8s/0 pebble logs smo-observability -n 50`.
+Quick commands (Juju): `juju status kaldrivon-smo-observability-k8s`, `juju debug-log --include kaldrivon-smo-observability-k8s/0`,
+`juju run kaldrivon-smo-observability-k8s/0 check-connectivity`, `juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics`,
+`juju ssh --container connector kaldrivon-smo-observability-k8s/0 pebble logs smo-observability -n 50`.
 Plain Kubernetes: `kubectl -n smo-observability logs deploy/smo-observability`, `kubectl … exec … -- smo-observability check --config /etc/smo-observability/config/config.yaml`.
 
 ## Critical alarms
@@ -15,7 +15,7 @@ not acknowledge or clear).
 
 ## Alarm storm
 `SmoAlarmStorm`: many `alarm.new` events in 10 minutes. Dashboard 03 shows which NFs; Loki:
-`sum by (nf) (count_over_time({juju_application="smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
+`sum by (nf) (count_over_time({juju_application="kaldrivon-smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
 Threshold is an example; tune it.
 
 ## NF disabled

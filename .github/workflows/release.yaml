@@ -1,0 +1,100 @@
+# Build the rock and the charm, upload both to Charmhub, release to latest/edge.
+# Runs only when you push a version tag (v0.1.0, v0.1.1, ...) or start it by hand (Actions > release > Run workflow).
+# Needs the repository secret CHARMHUB_TOKEN (charmcraft login --export ... --ttl 31536000).
+# Promotion to stable is manual:  charmcraft release kaldrivon-smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Charmhub channel to release to
+        default: latest/edge
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  CHARM: kaldrivon-smo-observability-k8s
+  RESOURCE: connector-image
+jobs:
+  release:
+    runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version matches the tag
+        run: |
+          V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          R=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' containers/rockcraft.yaml)
+          echo "pyproject $V, rock $R, ref ${GITHUB_REF_NAME}"
+          [ "$V" = "$R" ] || { echo "pyproject and rockcraft versions differ"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then [ "${GITHUB_REF_NAME}" = "v$V" ] || { echo "tag is not v$V"; exit 1; }; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: |
+          python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
+          pip install -q --require-hashes -r requirements.lock
+          pip install -q --no-deps -e .
+          pip install -q pytest pytest-asyncio "ops[testing]" cosl cryptography
+          python3 -m pytest -q
+          (cd charm && python3 -m pytest tests/unit -q -p no:warnings)
+          python3 charm/sync_assets.py --check
+
+      - name: Install rockcraft and charmcraft
+        run: |
+          sudo snap install rockcraft --classic
+          sudo snap install charmcraft --classic
+
+      - name: Pack the rock
+        run: |
+          cd containers
+          sudo rockcraft pack --destructive-mode
+          ls -l *.rock
+
+      - name: Pack the charm
+        run: |
+          cd charm
+          sudo charmcraft pack --destructive-mode
+          ls -l *.charm
+
+      - name: Upload the charm
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+        run: |
+          OUT=$(charmcraft upload charm/${CHARM}_*.charm --format=json)
+          echo "$OUT"
+          echo "CHARM_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
+
+      - name: Upload the image as the charm's resource
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+        run: |
+          ROCK=$(ls containers/*.rock)
+          sudo rockcraft.skopeo --insecure-policy copy "oci-archive:${ROCK}" "docker-daemon:smo-observability:${VERSION}"
+          ID=$(docker image inspect --format '{{.Id}}' "smo-observability:${VERSION}")
+          echo "image $ID"
+          OUT=$(charmcraft upload-resource "$CHARM" "$RESOURCE" --image="$ID" --format=json)
+          echo "$OUT"
+          echo "RES_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
+
+      - name: Release
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+          CHANNEL: ${{ github.event.inputs.channel || 'latest/edge' }}
+        run: |
+          charmcraft release "$CHARM" --revision="$CHARM_REV" --channel="$CHANNEL" --resource="$RESOURCE:$RES_REV"
+          charmcraft status "$CHARM"
+          {
+            echo "### Released ${CHARM} ${VERSION}"
+            echo "- charm revision: ${CHARM_REV}"
+            echo "- ${RESOURCE} revision: ${RES_REV}"
+            echo "- channel: ${CHANNEL}"
+            echo
+            echo "Deploy: \`juju deploy ${CHARM} --channel=${CHANNEL} --trust\`"
+          } >> "$GITHUB_STEP_SUMMARY"

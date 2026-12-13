@@ -10,7 +10,7 @@ First version.
   cleanup, Kubernetes Lease active-standby.
 - Prometheus metrics with cardinality limits, structured JSON events for Loki.
 - Grafana dashboards 01, 02, 03, 04, 06, 15, 19, 20 (+21 optional); Prometheus alert rules.
-- Juju charm `smo-observability-k8s` (prometheus_scrape, grafana_dashboard, loki_push_api, tls-certificates).
+- Juju charm `kaldrivon-smo-observability-k8s`, published on Charmhub by the release workflow (prometheus_scrape, grafana_dashboard, loki_push_api, tls-certificates).
 - Ubuntu rock and Dockerfile; plain Kubernetes manifests.
 - TM Forum TMF642 as an alternative alarm source (list + own hub subscription), live-tested.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.

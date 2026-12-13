@@ -351,7 +351,7 @@ def intents() -> D:
 def health() -> D:
     d = D("19", "The connector's own operation. These metrics describe the connector, not the SMO's internal "
           "health.", DS_VARS + [SOURCE], refresh="30s")
-    d.panel("stat", "Connector up", [q('max(up{juju_charm="smo-observability-k8s"}) or max(up{job=~".*smo-observability.*"})')],
+    d.panel("stat", "Connector up", [q('max(up{juju_charm="kaldrivon-smo-observability-k8s"}) or max(up{job=~".*smo-observability.*"})')],
             w=4, h=4, thresholds=[{"color": "red", "value": None}, {"color": "green", "value": 1}],
             options={"colorMode": "background"}, field_extra={"mappings": [{"type": "value", "options": {
                 "1": {"text": "UP"}, "0": {"text": "DOWN"}}}]})

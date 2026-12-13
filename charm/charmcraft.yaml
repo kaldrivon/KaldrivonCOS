@@ -1,4 +1,4 @@
-name: smo-observability-k8s
+name: kaldrivon-smo-observability-k8s
 type: charm
 title: Kaldrivon SMO Observability Connector
 summary: Standards-based telecom observability for the Canonical Observability Stack.
@@ -33,8 +33,7 @@ containers:
 resources:
   connector-image:
     type: oci-image
-    description: OCI image of the connector (containers/rockcraft.yaml or containers/Dockerfile)
-    upstream-source: ghcr.io/kaldrivon/smo-observability:0.1.0
+    description: OCI image of the connector (containers/rockcraft.yaml), published on Charmhub with the charm
 
 provides:
   metrics-endpoint:
@@ -108,7 +107,7 @@ config:
       type: secret
       description: |
         Juju secret with key `token` (static bearer token) or `client-secret` (OAuth 2.0), and optionally
-        `ves-password`. juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials smo-observability-k8s
+        `ves-password`. juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
     trusted-ca:
       type: string
       default: ""

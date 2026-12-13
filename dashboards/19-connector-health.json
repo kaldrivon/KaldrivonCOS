@@ -91,7 +91,7 @@
       },
       "targets": [
         {
-          "expr": "max(up{juju_charm=\"smo-observability-k8s\"}) or max(up{job=~\".*smo-observability.*\"})",
+          "expr": "max(up{juju_charm=\"kaldrivon-smo-observability-k8s\"}) or max(up{job=~\".*smo-observability.*\"})",
           "legendFormat": "",
           "range": true,
           "datasource": {

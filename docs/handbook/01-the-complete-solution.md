@@ -74,7 +74,7 @@ exchange information automatically through **relations** (also called integratio
 is a service orchestrator with a catalogue of pre-built lifecycle logic per application.
 
 **A charm.** The packaged operational knowledge for one application: how to install it, configure it, upgrade it,
-connect it to others. Our charm is `charm/` (name `smo-observability-k8s`). The charm is code too (Python, using the
+connect it to others. Our charm is `charm/` (name `kaldrivon-smo-observability-k8s`). The charm is code too (Python, using the
 Operator Framework). It runs in its own container next to the workload.
 
 **Pebble.** A tiny service manager inside the workload container. The charm tells Pebble "run this command, check
@@ -100,7 +100,7 @@ flowchart TB
     subgraph VM["Ubuntu machine or VM"]
       subgraph K8s["Canonical Kubernetes"]
         subgraph M1["Juju model: smo"]
-          subgraph Pod["pod smo-observability-k8s-0"]
+          subgraph Pod["pod kaldrivon-smo-observability-k8s-0"]
             CH[charm container<br/>charm.py]
             WL[connector container<br/>Pebble → smo-observability]
           end
@@ -173,8 +173,8 @@ With the lab from `docs/LAB-QUICKSTART.md` running:
 
 ```bash
 juju status -m smo                                    # the connector unit: active, "3 interface(s) available"
-juju run smo-observability-k8s/0 discover-capabilities # what MiniSMO offers, as the connector sees it
-juju ssh -m smo --container connector smo-observability-k8s/0 \
+juju run kaldrivon-smo-observability-k8s/0 discover-capabilities # what MiniSMO offers, as the connector sees it
+juju ssh -m smo --container connector kaldrivon-smo-observability-k8s/0 \
   python3 -c "import urllib.request as u;print(u.urlopen('http://127.0.0.1:8080/metrics').read().decode()[:800])"
 ```
 
