@@ -2,7 +2,7 @@
 
 Scope: what an external observability consumer can read from Kaldrivon MiniSMO 0.7.1 through **published,
 standardized** northbound interfaces. Evidence was taken from the MiniSMO source at commit `a68d4d4`
-(2026-12-09, functionally 0.7.1: `docs/CHANGES-UNRELEASED.md` is empty and the commit only changes GitHub links),
+(2026-12-09, functionally 0.7.1: its unreleased-changes file is empty and the commit only changes GitHub links),
 the 0.7.1 release notes and the User Guide. Internal knowledge was used to *find* the interfaces; the connector
 itself only uses the HTTP resources listed here.
 

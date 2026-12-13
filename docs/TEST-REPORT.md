@@ -1,0 +1,76 @@
+# Test report — connector 0.1.0
+
+Date: 2026-12-13. Environment: Linux x86_64 cloud workspace, Python 3.13. No Kubernetes, Juju, COS, Docker
+daemon or Prometheus/Grafana/Loki was available in the development environment.
+
+Result vocabulary: PASS · FAIL · SKIPPED · UNSUPPORTED · NOT EXECUTED · BLOCKED.
+"Mock" = against the standards-derived mock producer (`tests/mock_producer.py`, synthetic data). "Live" = against a
+running Kaldrivon MiniSMO 0.7.1 backend. Mock results are never counted as interoperability evidence.
+
+## 1. Automated tests (`python3 -m pytest`, `cd charm && python3 -m pytest tests/unit`)
+
+| Suite | Tests | Result |
+|---|---|---|
+| Unit — TS 32.435 parser (both encodings, missing values, suspect flag, XXE refused, durations) | 10 | PASS |
+| Unit — alarm store (initial sync, reconcile, duplicates, out-of-order, clear wins, tombstones) | 7 | PASS |
+| Unit — security (write guard, no writes without subscription, bearer token, config validation, redaction, vendor paths) | 6 | PASS |
+| Unit — PM store, VES, intent reports (series cap, allowlist, missing ≠ 0, older period, VES faults, both TS 28.312 spellings) | 8 | PASS |
+| Integration (mock) — discovery, alarm sync, unauthorized, inventory TMF639 + ProvMnS allowlist, PM files, foreign file host, host rewrite, subscription + notifications through the HTTP server, VES Basic auth, other-vendor paths, standby exports nothing | 10 | PASS |
+| Resilience (mock) — missed clear, restart rebuild, transient 500s with backoff, unreachable producer, Lease single leader / takeover / stale write refused, leadership switch, orphan subscription cleanup | 7 | PASS |
+| Charm unit (ops.testing) — blocked states, https check, rendered config accepted by the connector schema, token file not in config, Pebble layer and checks, ports, TLS requirement for subscriptions, action | 6 | PASS |
+| **Total** | **54** | **54 PASS, 0 FAIL** |
+
+Static checks: `dashboards/check_queries.py` — 94 expressions, every `smo_*` metric exists, brackets balanced: PASS.
+`charm/sync_assets.py --check`: PASS. Clean venv install from `requirements.lock` + `pip check`: PASS.
+
+## 2. Live interoperability with MiniSMO 0.7.1
+
+Setup: MiniSMO 0.7.1 backend from source (commit `a68d4d4`, functionally 0.7.1) on the same Linux host, northbound
+listener on HTTPS 8770 (self-signed certificate, trusted by the connector through `ca_file`), API tokens created
+as an operator would (one READ, one OPERATE for the subscription test). One external NF: MiniSMO's own NETCONF test
+server (`app.netconf.testserver --all-features --demo-events`, SYNTHETIC alarms and PM). Evidence excerpts:
+`tests/interoperability/evidence/2026-12-13-minismo-0.7.1-live.md`.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L1 | Capability discovery over verified TLS (FaultMnS, file data reporting, TMF639) | PASS | all three `supported` |
+| L2 | Wrong-scope / missing token reported as `unauthorized` | NOT EXECUTED live (PASS on mock) | |
+| L3 | Alarm list read (FaultMnS `GET /alarms`, `alarmCount`) and metrics by severity / NF | PASS | `smo_alarms_active` matched MiniSMO's list |
+| L4 | Reconciliation detects clears and changes without notifications (READ token, polling only) | PASS | `alarm.cleared reason=reconciled` |
+| L5 | Own FaultMnS subscription created with OPERATE token | PASS | `subscription.created …/subscriptions/1` |
+| L6 | Notifications delivered to the connector's HTTPS callback | PASS after trust set-up | MiniSMO first refused the connector's self-signed certificate (correct). After adding the connector CA to MiniSMO's trust store: 4 accepted, 1 duplicate dropped |
+| L7 | Time-to-clear measured from notifications | PASS | `smo_alarm_time_to_clear_seconds_count 2` |
+| L8 | Graceful stop deletes own subscription | PASS | 0 subscriptions left at MiniSMO |
+| L9 | Hard kill (SIGKILL) then restart, with `state_dir` | PASS | orphan deleted, new subscription created |
+| L9b | Hard kill without `state_dir` | Known limitation | orphan subscription remains (MiniSMO answers 404 failures); fixed by `state_dir` |
+| L10 | MiniSMO restart while connector runs | PASS | interface down + `ConnectError` counted, backoff, recovered, notifications resumed (MiniSMO keeps subscriptions) |
+| L11 | Inventory from TMF639 + ProvMnS attribute read | PASS | `smo_managed_element_info` for LAB-DU-1, ProvMnS `supported` |
+| L12 | PM: list files (file data reporting), fetch, parse real TS 32.435 file | PASS with configuration | 604 values, 314 non-empty accepted. Needed `rewrite_file_hosts`: MiniSMO's `fileLocation` named an address its certificate does not cover (GAP-11). Without it the connector refused the file (by design) |
+| L13 | VES re-emit from MiniSMO to the connector | NOT EXECUTED | receiver PASS on fixtures only |
+| L14 | Intent reports | NOT EXECUTED live | PASS on fixtures |
+| L15 | Demo Network NFs (DEMO-O-CU-CP, -O-CU-UP, -O-DU, -O-RU, DEMO-OCLOUD) | BLOCKED | the demo network's cloud-hosted lab NFs were not reachable from the development environment; the NETCONF test server was used instead |
+| L16 | Read-only toward the producer | PASS (by construction) | the HTTP guard refuses everything but GET and the own-subscription POST/DELETE (unit-tested); MiniSMO's alarm list was unchanged by the connector during all runs |
+
+## 3. Not executed in this environment
+
+| Area | Status | Reason |
+|---|---|---|
+| OCI image build (`rockcraft pack`, `docker build`) | NOT EXECUTED | no LXD / Docker daemon in the workspace |
+| `charmcraft pack`, Juju deploy, relations with COS | NOT EXECUTED | no Juju controller or Kubernetes |
+| Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | NOT EXECUTED | no COS; downloading Prometheus binaries was not allowed in this session. Dashboard queries were cross-checked against exported metric names only |
+| Multi-replica failover on Kubernetes | NOT EXECUTED | Lease logic tested against a fake API server only |
+| Ceph-backed state, OpenStack/Sunbeam scenarios | NOT EXECUTED | not available |
+
+## 4. Resource consumption (measured)
+
+Connector process, live run against MiniSMO with 1 NF, subscription on, polling every 30 s:
+**RSS 53 MB (peak 54 MB), 3 threads, average CPU 0.32 % of one core over 60 s.** Scrape size 21.7 kB.
+Larger networks are not measured; series count is bounded by `cardinality.max_pm_series`.
+
+## 5. Findings about MiniSMO 0.7.1 (for its backlog, see `MINISMO-STANDARDS-ENHANCEMENT-PROPOSALS.md`)
+
+1. `fileLocation` host does not match the northbound certificate (GAP-11).
+2. TS 32.435 `measType` names are display labels / YANG paths (for example `Rx power (RX_POWER) latest`), and
+   `measObjLdn` values are not DNs (`interface eth0`) (GAP-12).
+3. Fault notifications carry no `objectInstance`; the connector re-reads the list to learn the object (GAP-13).
+4. Subscribing needs an OPERATE token, which also allows acknowledging and clearing (GAP-02).

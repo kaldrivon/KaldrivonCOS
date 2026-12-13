@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 — unreleased (2026-12-13)
+
+First version.
+- Adapters: 3GPP TS 28.532 Fault Supervision MnS (list, counts, own subscription), Provisioning MnS reads
+  (allowlisted attributes, TS 28.312 IntentReports), file data reporting MnS with TS 32.435 parsing, TM Forum
+  TMF639 inventory, ONAP VES 7.x receiver.
+- Capability discovery, alarm reconciliation with idempotent notification handling, crash-safe subscription
+  cleanup, Kubernetes Lease active-standby.
+- Prometheus metrics with cardinality limits, structured JSON events for Loki.
+- Grafana dashboards 01, 02, 03, 04, 06, 15, 19, 20 (+21 optional); Prometheus alert rules.
+- Juju charm `smo-observability-k8s` (prometheus_scrape, grafana_dashboard, loki_push_api, tls-certificates).
+- Ubuntu rock and Dockerfile; plain Kubernetes manifests.
+- Gap analysis and MiniSMO enhancement proposals; test report with live MiniSMO 0.7.1 evidence.

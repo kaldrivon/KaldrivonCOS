@@ -69,3 +69,25 @@ against the configured measurement allowlist; 3GPP names are recognized when the
 ## GAP-10 — MnSRoot and port are deployment-specific
 TS 32.158 leaves MnSRoot to the deployment; the northbound port is MiniSMO configuration. The connector takes base
 URLs from configuration and probes them; no MiniSMO-specific paths are hardcoded beyond the standard resource names.
+
+## Found during live testing (2026-12-13)
+
+### GAP-11 — fileLocation host not covered by the northbound certificate
+MiniSMO builds `fileLocation` from its configured PC address (in the test `https://192.0.2.2:8770/...`), while its
+self-signed northbound certificate covers `vm`, `localhost` and `127.0.0.1`. A consumer that verifies TLS cannot
+fetch the file at the advertised location.
+**Connector meanwhile:** refuses foreign hosts by default; `pm_files.rewrite_file_hosts` fetches the path through the
+MnSRoot host (explicit operator opt-in, same TLS verification).
+
+### GAP-12 — TS 32.435 content uses non-standard measurement names and object names
+`measType` values are display labels or YANG paths (`Rx power (RX_POWER) latest`,
+`interfaces-state/interface/statistics/in-octets`); `measObjLdn` values are labels such as `interface eth0`, not
+DNs below the managed element. TS 32.435 carries what the NF measured; TS 28.552 / O-RAN WG4 define the names.
+**Connector meanwhile:** passes names through unchanged; dashboards use a measurement variable instead of fixed
+TS 28.552 names. Example alert rules keyed on TS 28.552 names (PRB usage) stay silent for such data.
+
+### GAP-13 — Alarm notifications carry no objectInstance
+MiniSMO's notifyNewAlarm bodies have alarmId, alarmType, probableCause, perceivedSeverity, specificProblem,
+additionalText, but no objectInstance, and `href` points at the alarm resource. A consumer cannot place a new alarm
+on its managed object without re-reading the list.
+**Connector meanwhile:** an accepted notification without objectInstance triggers an immediate list read.

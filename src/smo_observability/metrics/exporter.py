@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Iterable
 
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info, disable_created_metrics
 from prometheus_client.core import GaugeMetricFamily
 from prometheus_client.registry import Collector
 
@@ -18,6 +18,8 @@ from ..models.alarm import SEVERITIES
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
+
+disable_created_metrics()          # no *_created series: they double the series count and are not used
 
 ACTIVE_SEVERITIES = [s for s in SEVERITIES if s != "CLEARED"]
 TTC_BUCKETS = (60, 300, 900, 1800, 3600, 4 * 3600, 12 * 3600, 86400, 3 * 86400, 7 * 86400)

@@ -1,0 +1,85 @@
+# Troubleshooting
+
+Method: (1) is the connector up? (2) can it reach the interface? (3) does the producer have the data? (4) does
+COS receive it? Work along the chain; each step has a metric or command.
+
+Quick commands (Juju): `juju status smo-observability-k8s`, `juju debug-log --include smo-observability-k8s/0`,
+`juju run smo-observability-k8s/0 check-connectivity`, `juju run smo-observability-k8s/0 show-collection-statistics`,
+`juju ssh --container connector smo-observability-k8s/0 pebble logs smo-observability -n 50`.
+Plain Kubernetes: `kubectl -n smo-observability logs deploy/smo-observability`, `kubectl … exec … -- smo-observability check --config /etc/smo-observability/config/config.yaml`.
+
+## Critical alarms
+Alert `SmoCriticalAlarmsActive`. This is network state, not a connector problem. Open dashboard 02, filter
+severity CRITICAL, use the Loki panel for the alarm details, then handle the alarm in the SMO (the connector does
+not acknowledge or clear).
+
+## Alarm storm
+`SmoAlarmStorm`: many `alarm.new` events in 10 minutes. Dashboard 03 shows which NFs; Loki:
+`sum by (nf) (count_over_time({juju_application="smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
+Threshold is an example; tune it.
+
+## NF disabled
+`SmoNetworkFunctionDisabled`: TMF639 / ProvMnS operational state is disabled. Check the NF in the SMO.
+
+## Intent
+`SmoIntentNotFulfilled`: read the IntentReport in the SMO; dashboard 15 shows which target failed.
+
+## Missing PM
+`SmoPerformanceDataMissing`, or dashboard 04 empty.
+- `smo_pm_files_total{result=…}`: `skipped_foreign_host` → fileLocation names another host (set
+  `rewrite_file_hosts` / `allowed_file_hosts`); `invalid` → not a TS 32.435 file (Loki `pm.file_invalid`).
+- No files listed: the producer has no files in the lookback window. MiniSMO 0.7.1 produces files only after an
+  export (GAP-03).
+- `smo_pm_values_unavailable` grows: the producer sends empty results; they are not shown as zero on purpose.
+
+## PRB
+`SmoHighPrbUtilisation` only fires for producers that use TS 28.552 names and percentages. Check the unit.
+
+## Interface unavailable
+`SmoInterfaceUnavailable` / `smo_interface_up == 0`. Loki `collection.failed` gives the reason:
+`ConnectError` (network, DNS, firewall, SMO down), `ConnectTimeout`, `http_5xx` (producer error),
+`SSLError`-type errors (see Certificates). From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
+
+## Authentication
+`SmoAuthenticationFailing`: HTTP 401/403. Token revoked or wrong scope. Rotate: `juju update-secret
+smo-credentials token=<new>` (the charm reacts to `secret-changed` and restarts the service).
+
+## Stale data
+`SmoAlarmDataStale`: no successful alarm-list read for 15 min. Usually follows an interface problem; also check
+`smo_leader` (a standby does not collect).
+
+## Subscription
+`SmoSubscriptionMissing`: only when `fault-subscribe=true`. Loki `collection.failed` on `3gpp-fault-mns` with
+`http_403` → the token may not subscribe (MiniSMO 0.7.1 needs OPERATE). Polling continues meanwhile.
+Notifications not arriving although subscribed: check in the SMO whether deliveries fail (certificate of the
+callback not trusted, wrong `callback-base-url`, firewall to the NodePort).
+
+## Notifications
+`SmoNotificationsRejected`: `rejected` = wrong secret in the callback path (an old subscription from a previous
+process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / not a known notification type.
+
+## Leader
+`SmoNoLeader`: no replica holds the Lease. Check RBAC (`leases` get/create/update in the namespace), and that
+`--trust` was given under Juju for `ha-mode=kubernetes-lease`. `kubectl -n <ns> get lease <name> -o yaml`.
+
+## Certificates
+`SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
+host in `mns_root` must be in its SANs. Check with
+`openssl s_client -connect <host>:<port> -CAfile <ca> -verify_hostname <host> </dev/null | grep Verify`.
+
+## Slow collection
+`SmoCollectionSlow`: producer slow or large lists. Raise `fault.poll_interval_s`, lower `max_concurrency`, check
+the producer's load.
+
+## Cardinality
+`SmoPmSeriesLimitReached`: set `measurement-allowlist`, turn `pm-per-object` off, or raise `max-pm-series` after
+checking Prometheus capacity.
+
+## Juju blocked messages
+| Message | Fix |
+|---|---|
+| `set mns-root and/or tmf639-base` | configure the source |
+| `… must start with https://` | plain HTTP is refused |
+| `set credentials-secret …` / `not found or not granted` | `juju add-secret`, `juju grant-secret`, `juju config credentials-secret=<uri>` |
+| `fault-subscribe needs TLS …` | integrate with a `tls-certificates` provider |
+| `waiting for the connector container` | image pulling or Pebble not up: `kubectl describe pod` |

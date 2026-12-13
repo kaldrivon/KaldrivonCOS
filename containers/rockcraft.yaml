@@ -1,0 +1,27 @@
+# Ubuntu rock for the connector. Build: cd containers && rockcraft pack   (needs the rockcraft snap and LXD)
+# Pebble is the entrypoint of every rock; the charm adds the service layer. Standalone:
+#   docker run --rm -v $PWD/config.yaml:/etc/smo-observability/config.yaml <image> --verbose
+name: smo-observability
+base: ubuntu@24.04
+version: "0.1.0"
+summary: Kaldrivon SMO Observability Connector
+description: Standards-based telecom observability connector for the Canonical Observability Stack.
+license: Apache-2.0
+platforms:
+  amd64:
+run-user: _daemon_            # uid/gid 584792, non-root
+
+services:
+  smo-observability:
+    override: replace
+    startup: enabled
+    command: smo-observability run --config /etc/smo-observability/config.yaml
+    kill-delay: 20s
+
+parts:
+  connector:
+    plugin: python
+    source: ..
+    source-type: local
+    python-requirements: [requirements.lock]      # exact pins (see requirements.lock header)
+    stage-packages: [python3-venv, ca-certificates]

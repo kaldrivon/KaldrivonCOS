@@ -70,6 +70,23 @@ class LeaseElector:
             log.info("leadership %s (%s)", "acquired" if leader else "lost", self.identity)
             if self.on_change:
                 self.on_change(leader)
+            self._label_task = asyncio.ensure_future(self._label_pod(leader))
+
+    async def _label_pod(self, leader: bool) -> None:
+        """Label this pod `smo-observability/role=leader|standby` so a Service for notification callbacks can
+        select the leader only. Needs `patch` on pods; skipped without POD_NAME."""
+        pod = os.environ.get("POD_NAME")
+        if not pod:
+            return
+        url = f"{self._api}/api/v1/namespaces/{self.ns}/pods/{pod}"
+        try:
+            r = await self._http().patch(url, json={"metadata": {"labels": {
+                "smo-observability/role": "leader" if leader else "standby"}}},
+                headers={"Content-Type": "application/merge-patch+json"})
+            if r.status_code >= 400:
+                log.warning("pod label update refused: HTTP %s", r.status_code)
+        except Exception as e:  # noqa: BLE001
+            log.warning("pod label update failed: %s", e)
 
     async def try_acquire(self) -> bool:
         c = self._http()
