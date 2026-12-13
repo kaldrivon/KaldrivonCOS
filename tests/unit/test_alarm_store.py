@@ -1,0 +1,78 @@
+from datetime import datetime, timedelta, timezone
+
+from smo_observability.models.alarm import Alarm, managed_element
+from smo_observability.reconciliation.alarm_store import AlarmStore
+
+T0 = datetime(2026, 12, 13, 10, tzinfo=timezone.utc)
+
+
+def mk(aid, sev="MAJOR", ack="UNACKNOWLEDGED", t=T0):
+    return Alarm("lab", aid, "SubNetwork=1,ManagedElement=DU-1,NRCellDU=3", sev, raised=t, changed=t, ack_state=ack)
+
+
+def store():
+    ev = []
+    return AlarmStore("lab", lambda k, a, r: ev.append((k, a.alarm_id, r))), ev
+
+
+def test_initial_sync_then_reconcile_clears_missing():
+    s, ev = store()
+    s.reconcile([mk("1"), mk("2")])
+    assert ev == [("new", "1", "initial_sync"), ("new", "2", "initial_sync")]
+    ev.clear()
+    s.reconcile([mk("2")])
+    assert ev == [("cleared", "1", "reconciled")]
+    assert set(s.active) == {"2"}
+
+
+def test_reconcile_detects_ack_and_severity_change():
+    s, ev = store()
+    s.reconcile([mk("1")])
+    ev.clear()
+    s.reconcile([mk("1", ack="ACKNOWLEDGED")])
+    s.reconcile([mk("1", sev="CRITICAL", ack="ACKNOWLEDGED")])
+    assert ev == [("acknowledged", "1", "reconciled"), ("changed", "1", "reconciled")]
+
+
+def n(aid, ntype, t, **kw):
+    return ntype, {"alarmId": aid, "notificationType": ntype, "eventTime": t.isoformat(), **kw}
+
+
+def test_duplicate_notification_ignored():
+    s, ev = store()
+    nt, b = n("9", "notifyNewAlarm", T0, perceivedSeverity="MINOR", objectInstance="ManagedElement=X")
+    assert s.notify(nt, b) == "accepted"
+    assert s.notify(nt, dict(b)) == "duplicate"
+    assert len(ev) == 1 and s.stats["duplicate"] == 1
+
+
+def test_out_of_order_change_ignored_and_clear_wins():
+    s, ev = store()
+    s.notify(*n("9", "notifyNewAlarm", T0 + timedelta(minutes=5), perceivedSeverity="MAJOR"))
+    assert s.notify(*n("9", "notifyChangedAlarm", T0, perceivedSeverity="MINOR")) == "out_of_order"
+    assert s.active["9"].severity == "MAJOR"
+    assert s.notify(*n("9", "notifyClearedAlarm", T0 + timedelta(minutes=6))) == "accepted"
+    # a late raise older than the clear must not bring it back
+    assert s.notify(*n("9", "notifyNewAlarm", T0 + timedelta(minutes=1), perceivedSeverity="MAJOR")) == "out_of_order"
+    assert "9" not in s.active
+    # a repeated clear is a duplicate
+    assert s.notify(*n("9", "notifyClearedAlarm", T0 + timedelta(minutes=7))) == "duplicate"
+
+
+def test_invalid_notifications():
+    s, _ = store()
+    assert s.notify("notifyNewAlarm", {}) == "invalid"
+    assert s.notify("somethingElse", {"alarmId": "1"}) == "invalid"
+
+
+def test_list_wins_over_tombstone():
+    s, _ = store()
+    s.notify(*n("4", "notifyClearedAlarm", T0))
+    s.reconcile([mk("4")])          # the producer says it is active: trust it
+    assert "4" in s.active
+
+
+def test_managed_element_label():
+    assert managed_element("SubNetwork=1,ManagedElement=A,GNBDUFunction=1") == "SubNetwork=1,ManagedElement=A"
+    assert managed_element("OCloud=7") == "OCloud=7"
+    assert managed_element("") == "unknown"

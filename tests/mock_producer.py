@@ -1,0 +1,147 @@
+"""A mock standards producer for tests: TS 28.532 FaultMnS / ProvMnS / file data reporting and TMF639, written from
+the resource shapes in the specifications, not from any one product. All data is SYNTHETIC.
+
+It is deliberately generic: base paths and MnS version are parameters, so tests can also play a producer that
+uses other names (as another vendor's SMO or NMS might).
+"""
+from __future__ import annotations
+
+import itertools
+from datetime import datetime, timezone
+from pathlib import Path
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class MockProducer:
+    def __init__(self, root: str = "/3GPPManagement", version: str = "v1800", fault_name: str = "FaultSupervisionMnS",
+                 token: str = "test-token"):
+        self.root, self.version, self.fault_name, self.token = root, version, fault_name, token
+        self.alarms: dict[str, dict] = {}
+        self.subscriptions: dict[str, dict] = {}
+        self.files: dict[str, bytes] = {}
+        self.mois: dict[str, dict] = {}
+        self.resources: list[dict] = []
+        self.fail_next = 0            # answer 500 to that many requests
+        self.requests: list[tuple[str, str]] = []
+        self._ids = itertools.count(1)
+
+    # ------------------------------------------------------------- data helpers
+    def raise_alarm(self, dn: str, severity: str = "MAJOR", problem: str = "Link down") -> str:
+        aid = str(next(self._ids))
+        t = now()
+        self.alarms[aid] = {"objectInstance": dn, "notificationId": int(aid), "alarmRaisedTime": t,
+                            "alarmChangedTime": t, "alarmType": "COMMUNICATIONS_ALARM", "probableCause": "lossOfSignal",
+                            "specificProblem": problem, "perceivedSeverity": severity, "ackState": "UNACKNOWLEDGED"}
+        return aid
+
+    def clear_alarm(self, aid: str) -> dict:
+        a = self.alarms.pop(aid)
+        a["perceivedSeverity"] = "CLEARED"
+        a["alarmClearedTime"] = now()
+        return a
+
+    def add_nf(self, dn: str, name: str, nf_type: str, op: str = "enable"):
+        self.resources.append({"id": f"nf-{len(self.resources) + 1}", "@type": "LogicalResource", "name": name,
+                               "category": "NetworkFunction", "resourceVersion": "1.0", "operationalState": op,
+                               "resourceCharacteristic": [{"name": "nfType", "value": nf_type},
+                                                          {"name": "distinguishedName", "value": dn},
+                                                          {"name": "vendor", "value": "SyntheticVendor"}]})
+        self.mois[dn] = {"id": dn.rsplit("=", 1)[-1], "attributes": {
+            "administrativeState": "UNLOCKED", "operationalState": "ENABLED" if op == "enable" else "DISABLED",
+            "userLabel": name, "swVersion": "1.0", "secretKey": "must-not-be-collected"}}
+
+    def add_file(self, name: str, content: bytes):
+        self.files[name] = content
+
+    # ------------------------------------------------------------- app
+    def app(self, base_url: str = "https://smo.test") -> Starlette:
+        fb = f"{self.root}/{self.fault_name}/{self.version}"
+        pb = f"{self.root}/ProvMnS/{self.version}"
+        db = f"{self.root}/fileDataReportingMnS/{self.version}"
+
+        async def guard(req: Request):
+            self.requests.append((req.method, req.url.path))
+            if req.headers.get("authorization") != f"Bearer {self.token}":
+                return JSONResponse({"error": {"errorInfo": "unauthorized"}}, 401)
+            if self.fail_next:
+                self.fail_next -= 1
+                return JSONResponse({"error": {"errorInfo": "boom"}}, 500)
+            return None
+
+        async def alarms(req):
+            return await guard(req) or JSONResponse(self.alarms)
+
+        async def count(req):
+            if (g := await guard(req)):
+                return g
+            c = {s: 0 for s in ("CRITICAL", "MAJOR", "MINOR", "WARNING", "INDETERMINATE", "CLEARED")}
+            for a in self.alarms.values():
+                c[a["perceivedSeverity"]] += 1
+            return JSONResponse({f"{k.lower()}Count": v for k, v in c.items()})
+
+        async def subscribe(req):
+            if (g := await guard(req)):
+                return g
+            body = await req.json()
+            sid = str(next(self._ids))
+            self.subscriptions[sid] = body
+            return JSONResponse({"id": sid, **body}, 201, headers={"Location": f"{fb}/subscriptions/{sid}"})
+
+        async def unsubscribe(req):
+            if (g := await guard(req)):
+                return g
+            self.subscriptions.pop(req.path_params["sid"], None)
+            return Response(status_code=204)
+
+        async def prov(req):
+            if (g := await guard(req)):
+                return g
+            dn = ",".join(p for p in req.path_params["path"].split("/") if p)
+            m = self.mois.get(dn)
+            if m is None:
+                return JSONResponse({"type": "NOT_FOUND", "status": "404"}, 404)
+            attrs = m["attributes"]
+            want = req.query_params.get("attributes")
+            if want:
+                attrs = {k: v for k, v in attrs.items() if k in want.split(",")}
+            return JSONResponse({"id": m["id"], "attributes": attrs})
+
+        async def files(req):
+            if (g := await guard(req)):
+                return g
+            if req.query_params.get("fileDataType") != "Performance":
+                return JSONResponse({"error": {"errorInfo": "fileDataType"}}, 400)
+            return JSONResponse([{"fileLocation": f"{base_url}{self.root}/files/{n}", "fileSize": len(c),
+                                  "fileReadyTime": now(), "fileCompression": "No", "fileFormat": "XML-schema",
+                                  "fileDataType": "Performance"} for n, c in self.files.items()])
+
+        async def file(req):
+            if (g := await guard(req)):
+                return g
+            c = self.files.get(req.path_params["name"])
+            return Response(c, media_type="application/xml") if c is not None else Response(status_code=404)
+
+        async def resources(req):
+            if (g := await guard(req)):
+                return g
+            off, lim = int(req.query_params.get("offset", 0)), int(req.query_params.get("limit", 100))
+            items = self.resources[off:off + lim]
+            return JSONResponse(items, headers={"X-Total-Count": str(len(self.resources))})
+
+        return Starlette(routes=[
+            Route(f"{fb}/alarms", alarms), Route(f"{fb}/alarms/alarmCount", count),
+            Route(f"{fb}/subscriptions", subscribe, methods=["POST"]),
+            Route(f"{fb}/subscriptions/{{sid}}", unsubscribe, methods=["DELETE"]),
+            Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
+            Route(f"{self.root}/files/{{name}}", file),
+            Route("/tmf-api/resourceInventoryManagement/v4/resource", resources)])

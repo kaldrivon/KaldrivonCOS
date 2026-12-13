@@ -1,0 +1,165 @@
+"""Active-alarm state per source, fed by full-list reconciliation and by notifications.
+
+Rules (delivery is at-least-once from the producer, so everything here is idempotent):
+  * A notification is identified by (alarmId, notificationType, eventTime); a repeat is counted as duplicate and
+    ignored.
+  * An update older than what the store already holds for that alarm (by the producer's own times) is counted as
+    out-of-order and ignored, except a clear, which always wins: a cleared alarm is not raised again by a late
+    notifyNewAlarm carrying an older time.
+  * A full list (GET /alarms) is the truth for "what is active now". Alarms the store holds but the list lacks were
+    cleared while we were not listening: they are cleared with reason `reconciled`. Alarms the list has but the
+    store lacks are added with reason `reconciled`.
+  * The store never changes anything at the producer.
+"""
+from __future__ import annotations
+
+from collections import OrderedDict
+from datetime import datetime, timezone
+from typing import Callable, Iterable, Optional
+
+from ..models.alarm import Alarm, parse_time
+
+Listener = Callable[[str, Alarm, str], None]      # (lifecycle event, alarm, reason)
+
+
+class AlarmStore:
+    DEDUP_MAX = 20000
+    TOMBSTONE_MAX = 20000
+
+    def __init__(self, source: str, listener: Optional[Listener] = None, clock=None):
+        self.source = source
+        self.active: dict[str, Alarm] = {}
+        self._seen: "OrderedDict[tuple, None]" = OrderedDict()
+        self._cleared: "OrderedDict[str, datetime]" = OrderedDict()   # alarmId -> clear time (tombstones)
+        self._listener = listener
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.stats = {"duplicate": 0, "out_of_order": 0, "accepted": 0, "invalid": 0}
+        self.last_sync: Optional[datetime] = None
+
+    # ----------------------------------------------------------------- helpers
+    def _fire(self, kind: str, a: Alarm, reason: str) -> None:
+        if self._listener:
+            self._listener(kind, a, reason)
+
+    def _tombstone(self, alarm_id: str, when: datetime) -> None:
+        self._cleared[alarm_id] = when
+        self._cleared.move_to_end(alarm_id)
+        while len(self._cleared) > self.TOMBSTONE_MAX:
+            self._cleared.popitem(last=False)
+
+    def _dedup(self, key: tuple) -> bool:
+        if key in self._seen:
+            return True
+        self._seen[key] = None
+        while len(self._seen) > self.DEDUP_MAX:
+            self._seen.popitem(last=False)
+        return False
+
+    # ----------------------------------------------------------------- full list
+    def reconcile(self, alarms: Iterable[Alarm]) -> dict:
+        now = self._clock()
+        reason = "initial_sync" if self.last_sync is None else "reconciled"
+        current = {a.alarm_id: a for a in alarms if a.active}
+        out = {"new": 0, "changed": 0, "cleared": 0}
+        for aid in list(self.active):
+            if aid not in current:
+                old = self.active.pop(aid)
+                old.severity, old.cleared = "CLEARED", old.cleared or now
+                self._tombstone(aid, old.cleared)
+                out["cleared"] += 1
+                self._fire("cleared", old, reason)
+        for aid, a in current.items():
+            old = self.active.get(aid)
+            if old is None:
+                self._cleared.pop(aid, None)            # the producer says it is active: trust the list
+                self.active[aid] = a
+                out["new"] += 1
+                self._fire("new", a, reason)
+            elif (old.severity, old.ack_state, old.specific_problem) != (a.severity, a.ack_state, a.specific_problem):
+                acked_now = old.ack_state != "ACKNOWLEDGED" and a.ack_state == "ACKNOWLEDGED"
+                self.active[aid] = a
+                out["changed"] += 1
+                self._fire("acknowledged" if acked_now else "changed", a, reason)
+            else:
+                self.active[aid] = a                    # refresh times, no event
+        self.last_sync = now
+        return out
+
+    # ----------------------------------------------------------------- notifications
+    def notify(self, ntype: str, body: dict) -> str:
+        """Apply one TS 28.532 alarm notification. Returns accepted | duplicate | out_of_order | invalid."""
+        aid = body.get("alarmId")
+        if aid is None or ntype not in ("notifyNewAlarm", "notifyChangedAlarm", "notifyClearedAlarm",
+                                        "notifyAckStateChanged", "notifyComments", "notifyChangedAlarmGeneral"):
+            self.stats["invalid"] += 1
+            return "invalid"
+        aid = str(aid)
+        etime = parse_time(body.get("eventTime")) or self._clock()
+        if self._dedup((aid, ntype, body.get("eventTime"), body.get("notificationId"))):
+            self.stats["duplicate"] += 1
+            return "duplicate"
+        cur = self.active.get(aid)
+        if ntype == "notifyComments":
+            self.stats["accepted"] += 1
+            if cur:
+                self._fire("commented", cur, "notification")
+            return "accepted"
+        if ntype == "notifyClearedAlarm":
+            if cur is None:
+                if aid in self._cleared:
+                    self.stats["duplicate"] += 1
+                    return "duplicate"
+                cur = self._from_body(aid, body, etime)
+            cur.severity = "CLEARED"
+            cur.cleared = parse_time(body.get("alarmClearedTime")) or etime
+            self.active.pop(aid, None)
+            self._tombstone(aid, cur.cleared)
+            self.stats["accepted"] += 1
+            self._fire("cleared", cur, "notification")
+            return "accepted"
+        if aid in self._cleared and etime <= self._cleared[aid]:
+            self.stats["out_of_order"] += 1          # late raise/change of an alarm we already saw cleared
+            return "out_of_order"
+        if cur is not None and etime < cur.version_time:
+            self.stats["out_of_order"] += 1
+            return "out_of_order"
+        if ntype == "notifyAckStateChanged":
+            if cur is None:
+                self.stats["out_of_order"] += 1      # ack for an alarm we do not know yet; next reconcile adds it
+                return "out_of_order"
+            was = cur.ack_state
+            cur.ack_state = str(body.get("ackState") or cur.ack_state).upper()
+            cur.ack_time = etime
+            self.stats["accepted"] += 1
+            self._fire("acknowledged" if cur.ack_state == "ACKNOWLEDGED" and was != "ACKNOWLEDGED" else "changed",
+                       cur, "notification")
+            return "accepted"
+        a = self._from_body(aid, body, etime, cur)
+        self.active[aid] = a
+        self._cleared.pop(aid, None)
+        self.stats["accepted"] += 1
+        self._fire("new" if cur is None else "changed", a, "notification")
+        return "accepted"
+
+    def _from_body(self, aid: str, b: dict, etime: datetime, cur: Optional[Alarm] = None) -> Alarm:
+        sev = str(b.get("perceivedSeverity") or (cur.severity if cur else "INDETERMINATE")).upper()
+        oi = str(b.get("objectInstance") or (cur.object_instance if cur else "") or _oi_from_href(b.get("href")))
+        return Alarm(source=self.source, alarm_id=aid, object_instance=oi, severity=sev,
+                     alarm_type=str(b.get("alarmType") or (cur.alarm_type if cur else "")),
+                     probable_cause=str(b.get("probableCause") or (cur.probable_cause if cur else "")),
+                     specific_problem=str(b.get("specificProblem") or (cur.specific_problem if cur else "")),
+                     additional_text=str(b.get("additionalText") or (cur.additional_text if cur else "")),
+                     raised=cur.raised if cur else parse_time(b.get("alarmRaisedTime")) or etime,
+                     changed=etime, ack_state=cur.ack_state if cur else "UNACKNOWLEDGED",
+                     ack_time=cur.ack_time if cur else None, origin="notification")
+
+
+def _oi_from_href(href) -> str:
+    """objectInstance from a NotificationHeader href when the href is a ProvMnS URI of the managed object
+    (…/ProvMnS/<version>/SubNetwork=1/ManagedElement=2 → SubNetwork=1,ManagedElement=2). Producers that put the alarm
+    resource URI there (as MiniSMO 0.7.1 does) give no DN; the alarm then waits for the next reconcile, which the
+    fault adapter triggers at once."""
+    if not isinstance(href, str) or "/ProvMnS/" not in href:
+        return ""
+    tail = href.split("/ProvMnS/", 1)[1].split("?", 1)[0].strip("/").split("/")[1:]
+    return ",".join(p for p in tail if "=" in p)

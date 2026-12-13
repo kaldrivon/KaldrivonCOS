@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC TS 32.435 file: list form (measTypes / measResults) -->
+<measCollecFile xmlns="http://www.3gpp.org/ftp/specs/archive/32_series/32.435#measCollec">
+  <fileHeader fileFormatVersion="32.435 V10.0" vendorName="SyntheticVendor" dnPrefix="SubNetwork=Lab">
+    <fileSender localDn="ManagedElement=DU-1" elementType="gNB-DU"/>
+    <measCollec beginTime="2026-12-13T10:00:00Z"/>
+  </fileHeader>
+  <measData>
+    <managedElement localDn="ManagedElement=DU-1" swVersion="1.0"/>
+    <measInfo measInfoId="cellPerf">
+      <job jobId="j1"/>
+      <granPeriod duration="PT900S" endTime="2026-12-13T10:15:00Z"/>
+      <repPeriod duration="PT900S"/>
+      <measTypes>DRB.UEThpDl DRB.UEThpUl RRU.PrbUsedDl</measTypes>
+      <measValue measObjLdn="ManagedElement=DU-1,GNBDUFunction=1,NRCellDU=1">
+        <measResults>12500.5 3100 41</measResults>
+        <suspect>false</suspect>
+      </measValue>
+      <measValue measObjLdn="ManagedElement=DU-1,GNBDUFunction=1,NRCellDU=2">
+        <measResults>9800 NIL 37</measResults>
+        <suspect>true</suspect>
+      </measValue>
+    </measInfo>
+  </measData>
+  <fileFooter><measCollec endTime="2026-12-13T10:15:00Z"/></fileFooter>
+</measCollecFile>

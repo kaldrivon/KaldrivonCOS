@@ -1,0 +1,111 @@
+"""Resilience behaviour against the MOCK producer (not live)."""
+import asyncio
+
+import httpx
+
+from smo_observability.coordination.lease import LeaseElector
+from smo_observability.runtime import Runtime
+from conftest import Capture, make_settings
+
+DU = "ManagedElement=DU-1"
+
+
+async def test_missed_clear_recovered_by_reconcile(producer, runtime_factory):
+    aid = producer.raise_alarm(DU)
+    rt = runtime_factory()
+    await rt.sync_alarms()
+    producer.clear_alarm(aid)              # the clear notification never arrives
+    await rt.sync_alarms()
+    assert rt.alarms.active == {}
+    assert rt.sink.events("alarm.cleared")[0]["reason"] == "reconciled"
+    await rt.client.aclose()
+
+
+async def test_connector_restart_rebuilds_state(producer, runtime_factory):
+    producer.raise_alarm(DU, "CRITICAL")
+    rt1 = runtime_factory()
+    await rt1.sync_alarms()
+    await rt1.client.aclose()
+    rt2 = runtime_factory()                # new process: empty state
+    await rt2.sync_alarms()
+    assert len(rt2.alarms.active) == 1
+    assert rt2.sink.events("alarm.new")[0]["reason"] == "initial_sync"   # not counted as a new alarm
+    await rt2.client.aclose()
+
+
+async def test_producer_errors_back_off_then_recover(producer, runtime_factory):
+    producer.raise_alarm(DU)
+    rt = runtime_factory(fault={"poll_interval_s": 10})
+    rt.capabilities = {}
+    producer.fail_next = 2
+    task = asyncio.create_task(rt._loop("fault", "3gpp-fault-mns", 0.05, rt.sync_alarms))
+    for _ in range(200):
+        await asyncio.sleep(0.02)
+        if rt.alarms.active:
+            break
+    rt._stop.set()
+    await task
+    assert rt.alarms.active, "recovered after transient 500s"
+    assert rt.sink.events("collection.failed")
+    await rt.client.aclose()
+
+
+async def test_producer_unreachable_keeps_running():
+    def boom(req):
+        raise httpx.ConnectError("refused", request=req)
+    rt = Runtime(make_settings(), transport=httpx.MockTransport(boom), events=Capture())
+    caps = await rt.rediscover()
+    assert caps["3gpp-fault-mns"].status == "unreachable"
+    await rt.client.aclose()
+
+
+class FakeK8s:
+    """Minimal coordination.k8s.io Lease API with resourceVersion conflicts."""
+
+    def __init__(self):
+        self.lease = None
+        self.rv = 0
+
+    def handler(self, req: httpx.Request):
+        import json
+        if req.method == "GET":
+            return httpx.Response(404) if self.lease is None else httpx.Response(200, json=self.lease)
+        body = json.loads(req.content)
+        if req.method == "POST":
+            if self.lease is not None:
+                return httpx.Response(409)
+        if req.method == "PUT" and body["metadata"].get("resourceVersion") != str(self.rv):
+            return httpx.Response(409)
+        self.rv += 1
+        body["metadata"]["resourceVersion"] = str(self.rv)
+        self.lease = body
+        return httpx.Response(200 if req.method == "PUT" else 201, json=body)
+
+
+async def test_lease_single_leader_and_takeover():
+    k = FakeK8s()
+    mk = lambda i: LeaseElector("smo", "ns", 2, identity=i,
+                                client=httpx.AsyncClient(transport=httpx.MockTransport(k.handler)), api="https://k8s")
+    a, b = mk("a"), mk("b")
+    assert await a.try_acquire() is True
+    assert await b.try_acquire() is False            # a holds a live lease
+    assert await a.try_acquire() is True             # renew
+    k.lease["spec"]["renewTime"] = "2000-01-01T00:00:00.000000Z"   # a stopped renewing
+    assert await b.try_acquire() is True
+    assert k.lease["spec"]["holderIdentity"] == "b" and k.lease["spec"]["leaseTransitions"] == 1
+    # stale resourceVersion: a's write after b took over is refused
+    stale = dict(k.lease)
+    stale["metadata"] = {**k.lease["metadata"], "resourceVersion": "0"}
+    r = await a._http().put(a.url, json=stale)
+    assert r.status_code == 409
+
+
+async def test_runtime_leadership_switch(producer, runtime_factory):
+    producer.raise_alarm(DU)
+    rt = runtime_factory(coordination={"mode": "kubernetes-lease"})
+    rt.set_leader(True)
+    await rt.sync_alarms()
+    assert rt.alarms.active
+    rt.set_leader(False)
+    assert rt.sink.events("leadership.changed")[-1]["leader"] is False
+    await rt.client.aclose()
