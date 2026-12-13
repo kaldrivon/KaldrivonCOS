@@ -1,11 +1,14 @@
 # Implementation progress
 
-Updated: 2026-12-13 (session 1). Legend: DONE · PARTIAL · TODO · BLOCKED (reason).
+Updated: 2026-12-13 (session 2). Legend: DONE · PARTIAL · TODO · BLOCKED (reason).
 
 | Phase | Item | Status | Notes |
 |---|---|---|---|
 | 1 | MiniSMO 0.7.1 interface analysis, gap documents | DONE | docs/STANDARDS-MATRIX, MINISMO-071-CAPABILITY-MATRIX, INTEROPERABILITY-GAPS, DATA-SOURCE-MATRIX, enhancement proposals |
 | 2 | Fault: list, counts, reconciliation, notifications, own subscription, crash cleanup | DONE | live-tested |
+| 2 | TMF642 as alternative alarm source (list + own hub) | DONE | live-tested |
+| — | OAuth 2.0 client credentials | DONE | mock token server only |
+| — | Hashed lock file, CycloneDX SBOM, CI checks | DONE | |
 | 3 | PM: file data reporting + TS 32.435; VES receiver | DONE | files live-tested; VES fixtures only |
 | 3 | PM history backfill (remote write) | TODO | roadmap 0.2 |
 | 4 | Inventory TMF639 + ProvMnS allowlist | DONE | live-tested |

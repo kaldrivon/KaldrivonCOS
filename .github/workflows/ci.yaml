@@ -39,5 +39,7 @@ jobs:
         run: python tools/gen_sbom.py --check
       - name: Documentation references
         run: python tools/check_docs.py
+      - name: Handbook examples run
+        run: python docs/handbook/examples/ch05_100_nfs.py
       - name: Byte-compile
         run: python -m compileall -q src charm/src

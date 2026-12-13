@@ -1,6 +1,6 @@
 # Documentation progress
 
-Updated: 2026-12-13 (session 1). The handbook is not complete until every row is DONE and the HTML/PDF editions
+Updated: 2026-12-13 (session 2). The handbook is not complete until every row is DONE and the HTML/PDF editions
 are built and checked.
 
 ## Reference documentation (docs/)
@@ -19,8 +19,8 @@ are built and checked.
 | 2 | Canonical portfolio | TODO (needs current product status from official docs) | |
 | 3 | Linux fundamentals | TODO | |
 | 4 | Python from the beginning (using this code) | TODO | |
-| 5 | Async Python and concurrency (100-NF example, the connector's loops) | TODO | |
-| 6 | APIs and telecom standards (trace a real FaultMnS request) | TODO — the live capture from TEST-REPORT L3/L5 is the planned example | |
+| 5 | Async Python and concurrency (100-NF example, the connector's loops) | DRAFT 1 (runnable example with real output) | 1739 |
+| 6 | APIs and telecom standards (trace a real FaultMnS request) | DRAFT 1 (real MiniSMO 0.7.1 capture) | 2211 |
 | 7 | Internal software architecture | DRAFT 1 | 2540 |
 | 8 | Containers and OCI images | TODO — needs a real image build first | |
 | 9 | Kubernetes from the beginning | TODO | |
@@ -47,5 +47,5 @@ are built and checked.
 | — | HTML edition (single file, offline, search, dark mode) | TODO | |
 | — | PDF edition | TODO | |
 
-Order of work next sessions: 6 → 4 → 5 (they use the existing code), then deploy the lab and write 8–17 with real
-outputs, then the rest.
+Order of work next sessions: 4 (Python, using this code), 19, 21, 22, 25 (code-based), then deploy the lab and write
+8–17, 23, 24 with real outputs, then 2, 3, 18, 20, 26, walkthroughs, references, HTML/PDF build.

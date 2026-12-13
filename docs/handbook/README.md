@@ -19,8 +19,8 @@ Markdown files once all chapters exist.
 | 2 | Understanding Canonical and its technology portfolio | planned |
 | 3 | Linux fundamentals required for this project | planned |
 | 4 | Python programming from the beginning | planned |
-| 5 | Asynchronous Python and concurrent applications | planned |
-| 6 | Understanding APIs and telecom standards | planned |
+| 5 | [Asynchronous Python and concurrent applications](05-async-python-and-concurrency.md) | draft 1 |
+| 6 | [Understanding APIs and telecom standards](06-apis-and-telecom-standards.md) | draft 1 |
 | 7 | [The connector's internal software architecture](07-internal-architecture.md) | draft 1 |
 | 8 | Containers and OCI images | planned |
 | 9 | Kubernetes from the beginning | planned |
