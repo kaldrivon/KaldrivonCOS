@@ -21,7 +21,7 @@ def build() -> str:
 
     p = MockProducer()
     p.raise_alarm("ManagedElement=A")
-    p.add_nf("ManagedElement=A", "A", "O-DU")
+    p.add_nf("ManagedElement=A", "A", "O-DU", lat=45.0, lon=-75.0)
     p.add_file("a.xml", (ROOT / "tests/fixtures/pm_measTypes_list.xml").read_bytes())
     s = make_settings(intent={"enabled": True, "report_dns": []})
     rt = Runtime(s, transport=httpx.ASGITransport(app=p.app()), events=EventSink(stream=io.StringIO()))

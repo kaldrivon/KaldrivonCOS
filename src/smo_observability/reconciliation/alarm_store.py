@@ -33,7 +33,8 @@ class AlarmStore:
         self._cleared: "OrderedDict[str, datetime]" = OrderedDict()   # alarmId -> clear time (tombstones)
         self._listener = listener
         self._clock = clock or (lambda: datetime.now(timezone.utc))
-        self.stats = {"duplicate": 0, "out_of_order": 0, "accepted": 0, "invalid": 0}
+        self.stats = {"duplicate": 0, "late": 0, "out_of_order": 0, "accepted": 0, "invalid": 0}
+        self._cleared_by: dict[str, str] = {}        # alarmId -> "notification" | "reconciled" (bounded with tombstones)
         self.last_sync: Optional[datetime] = None
 
     # ----------------------------------------------------------------- helpers
@@ -41,11 +42,13 @@ class AlarmStore:
         if self._listener:
             self._listener(kind, a, reason)
 
-    def _tombstone(self, alarm_id: str, when: datetime) -> None:
+    def _tombstone(self, alarm_id: str, when: datetime, via: str = "notification") -> None:
         self._cleared[alarm_id] = when
+        self._cleared_by[alarm_id] = via
         self._cleared.move_to_end(alarm_id)
         while len(self._cleared) > self.TOMBSTONE_MAX:
-            self._cleared.popitem(last=False)
+            old, _ = self._cleared.popitem(last=False)
+            self._cleared_by.pop(old, None)
 
     def _dedup(self, key: tuple) -> bool:
         if key in self._seen:
@@ -65,7 +68,7 @@ class AlarmStore:
             if aid not in current:
                 old = self.active.pop(aid)
                 old.severity, old.cleared = "CLEARED", old.cleared or now
-                self._tombstone(aid, old.cleared)
+                self._tombstone(aid, old.cleared, "reconciled")
                 out["cleared"] += 1
                 self._fire("cleared", old, reason)
         for aid, a in current.items():
@@ -107,8 +110,11 @@ class AlarmStore:
         if ntype == "notifyClearedAlarm":
             if cur is None:
                 if aid in self._cleared:
-                    self.stats["duplicate"] += 1
-                    return "duplicate"
+                    # the list read already applied this clear: the notification is late, not a repeat
+                    kind = "late" if self._cleared_by.get(aid) == "reconciled" else "duplicate"
+                    self._cleared_by[aid] = "notification"
+                    self.stats[kind] += 1
+                    return kind
                 cur = self._from_body(aid, body, etime)
             cur.severity = "CLEARED"
             cur.cleared = parse_time(body.get("alarmClearedTime")) or etime
@@ -135,6 +141,10 @@ class AlarmStore:
                        cur, "notification")
             return "accepted"
         a = self._from_body(aid, body, etime, cur)
+        if cur is not None and ntype == "notifyNewAlarm" and cur.origin == "poll" and \
+                (cur.severity, cur.specific_problem) == (a.severity, a.specific_problem):
+            self.stats["late"] += 1                  # the list read already added it with the same content
+            return "late"
         self.active[aid] = a
         self._cleared.pop(aid, None)
         self.stats["accepted"] += 1

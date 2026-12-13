@@ -16,4 +16,18 @@ observability consumers versus effort. Clause numbers are pointers to verify aga
 | P9 | O-Cloud inventory and alarms for third parties (GAP-04) | Infrastructure correlation | O-RAN O2ims (O-Cloud IMS → SMO only) | — | — | None at SMO level: consumers should read O2ims from the O-Cloud directly. Optionally include O-Cloud resources in TMF639 as PhysicalResource / LogicalResource | Infra in the same inventory | Medium | TMF639 lists O-Cloud resources | No standard for SMO re-exposure of O2 |
 | P10 | Audit events in a standard content format (GAP-08) | SIEM / Loki ingestion without a product parser | RFC 5424 STRUCTURED-DATA (registered SD-IDs or enterprise SD-IDs) | RFC 5424 §6.3 | MiniSMO → SIEM | Put key audit fields in RFC 5424 structured data with a documented SD-ID; keep JSON MSG for humans | Parsers rely on a documented transport-level structure | Low | parse SD with a generic RFC 5424 parser | Partly (transport yes, audit vocabulary no) |
 
+## Status after MiniSMO 0.7.2 (feature/0.7.2, 0ea55eb)
+
+P1, P2, P3/P8, P4, P6, P7 implemented and verified live by the connector (TEST-REPORT L20–L28); P5 documented (an
+OSS can create a PerfMetricJob on MiniSMO's own DN); P9 help text; P10 implemented, off until a Private Enterprise
+Number is set. The `.min` / `.max` / `.latest` statistic suffixes in P4 are MiniSMO's own convention.
+
+## New proposals (from 0.7.2 live testing)
+
+| # | Missing | Standard | Recommended | Effort | Test |
+|---|---|---|---|---|---|
+| P11 | TMF642 `id` as a string (GAP-14) | TMF642 v4 / TMF630: resource ids are strings | Serialise `id` (and ids in events) as strings | Low | schema-validate `GET /alarm` against the TMF642 OpenAPI |
+| P12 | notifyChangedAlarm on perceivedSeverity changes (GAP-15) | TS 28.532 notifyChangedAlarm | Publish an alarm-changed event when severity (or other notified attributes) change, mapped to notifyChangedAlarm / TMF642 AlarmAttributeValueChangeEvent | Low | raise MAJOR, change to MINOR, expect one notifyChangedAlarm |
+| P13 | Notify consumers when alarms are removed with an NF (GAP-16) | TS 28.532 notifyAlarmListRebuilt (or notifyClearedAlarm per alarm) | Send notifyClearedAlarm per removed alarm or one notifyAlarmListRebuilt; accept notifyAlarmListRebuilt in subscription filters | Low | subscribe, delete NF, expect clears or a rebuilt notification |
+
 Explicitly not recommended: any MiniSMO-specific observability REST API (`/api/v1/observability/…` or similar).

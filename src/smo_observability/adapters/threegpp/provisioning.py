@@ -31,6 +31,34 @@ class ProvMnS:
         r.raise_for_status()
         return r.json()
 
+    async def managed_elements(self, container_dn: str) -> dict[str, dict]:
+        """ManagedElements below a SubNetwork / MeContext, with their allowlisted attributes, from one scoped read
+        (scopeType BASE_NTH_LEVEL). The answer nests contained objects under their class name (TS 28.532 JSON
+        representation), so the tree is walked and every ManagedElement's DN is rebuilt from the RDNs."""
+        allow = self.s.inventory.attribute_allowlist
+        r = await self.c.get(f"{self.base}/{dn_path(container_dn)}",
+                             params={"scopeType": "BASE_NTH_LEVEL", "scopeLevel": self.s.inventory.container_scope_level,
+                                     "attributes": ",".join(allow)})
+        r.raise_for_status()
+        out: dict[str, dict] = {}
+
+        def walk(node: dict, dn: str) -> None:
+            for cls, val in node.items():
+                if cls in ("id", "attributes", "objectClass", "href") or not isinstance(val, list):
+                    continue
+                for child in val:
+                    if not isinstance(child, dict) or "id" not in child:
+                        continue
+                    cdn = f"{dn},{cls}={child['id']}"
+                    if cls == "ManagedElement":
+                        attrs = child.get("attributes") if isinstance(child.get("attributes"), dict) else {}
+                        out[cdn] = {k: v for k, v in attrs.items() if k in allow}
+                    walk(child, cdn)
+        body = r.json()
+        if isinstance(body, dict):
+            walk(body, container_dn)
+        return out
+
     async def attributes(self, dn: str) -> dict:
         """Allowlisted attributes of one MOI; anything else in the answer is dropped."""
         allow = self.s.inventory.attribute_allowlist

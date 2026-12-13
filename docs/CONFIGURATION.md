@@ -45,12 +45,14 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `inventory.interval_s` [inventory-interval] | 300 | |
 | `inventory.use_tmf639` | true | Enumerate NFs from TMF639 |
 | `inventory.dns` [inventory-dns] | [] | Extra DNs for ProvMnS reads |
+| `inventory.container_dns` [inventory-container-dns] | [] | SubNetwork / MeContext DNs: one scoped ProvMnS read lists their ManagedElements (no TMF639 needed) |
+| `inventory.container_scope_level` | 3 | scopeLevel of that read (nesting depth) |
 | `inventory.attribute_allowlist` | administrativeState, operationalState, availabilityStatus, userLabel, vendorName, swVersion, managedElementTypeList, locationName | Only these attributes are requested and kept |
 | `pm_files.enabled` | true | |
 | `pm_files.interval_s` [pm-interval] | 300 | |
 | `pm_files.lookback_s` | 3600 | Listing window |
 | `pm_files.max_file_bytes` | 20 MB | Also bounds decompression |
-| `pm_files.allowed_file_hosts` | [] | Extra hosts `fileLocation` may name |
+| `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; the token is sent to them) |
 | `pm_files.rewrite_file_hosts` [pm-rewrite-file-hosts] | [] | Fetch these hosts' files through the MnSRoot host (NAT, certificate mismatch) |
 | `ves.enabled` [ves-enabled] | false | VES receiver on `:8443` |
 | `ves.basic_auth_user` [ves-user], `ves.basic_auth_password_file` | — | Expected sender credentials |

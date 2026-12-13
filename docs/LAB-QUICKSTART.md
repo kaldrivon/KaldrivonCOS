@@ -150,16 +150,20 @@ juju run smo-observability-k8s/0 check-connectivity
 ```
 
 `minismo-northbound.crt` is MiniSMO's northbound certificate (self-signed by default). Copy it from the MiniSMO
-machine: in 0.7.1 it is `certs/ves-collector.crt` in MiniSMO's data folder (the northbound listener used that
-certificate in the test; check *TOOLS > Northbound* for the one your installation shows).
+machine: from 0.7.2 it is `certs/northbound.crt` in MiniSMO's data folder (its fingerprint shows under API access);
+in 0.7.1 the northbound listener used `certs/ves-collector.crt`. After upgrading MiniSMO from 0.7.1 to 0.7.2, give
+the connector the new certificate once (`juju config smo-observability-k8s trusted-ca="$(cat northbound.crt)"`).
+
+With 0.7.2 use `pm-allowed-file-hosts=<ADDRESS_IN_FILELOCATION>` instead of `pm-rewrite-file-hosts`: the new
+certificate covers the address MiniSMO advertises.
 `<MINISMO_HOST>` must be a name or address inside that certificate, or TLS verification fails (by design).
 
 Open Grafana (URL from step 5) → Dashboards → folder for the `smo` model → "Kaldrivon SMO Observability / 01 …".
 
 ## 8. Optional: live alarm notifications
 
-Needs a MiniSMO token allowed to subscribe (OPERATE in 0.7.1), HTTPS on the connector, and MiniSMO trusting the
-connector's certificate.
+Needs a MiniSMO token allowed to subscribe (SUBSCRIBE scope from 0.7.2: read access plus its own subscriptions;
+OPERATE in 0.7.1), HTTPS on the connector, and MiniSMO trusting the connector's certificate.
 
 ```bash
 juju deploy self-signed-certificates                 # lab CA

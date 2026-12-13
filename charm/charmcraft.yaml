@@ -133,10 +133,18 @@ config:
       type: string
       default: ""
       description: Extra ManagedElement DNs to read over ProvMnS, separated by semicolons.
+    inventory-container-dns:
+      type: string
+      default: ""
+      description: SubNetwork / MeContext DNs whose ManagedElements are listed with one scoped ProvMnS read, separated by semicolons (for producers without TMF639).
     pm-interval:
       type: int
       default: 300
       description: Seconds between PM file listings.
+    pm-allowed-file-hosts:
+      type: string
+      default: ""
+      description: Comma-separated extra hosts that fileLocation may name (the producer's certificate must cover them; the token is sent there).
     pm-rewrite-file-hosts:
       type: string
       default: ""

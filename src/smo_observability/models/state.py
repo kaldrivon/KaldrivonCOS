@@ -98,6 +98,8 @@ class ManagedElement:
     site: str = ""
     origin: str = ""
     attributes: Optional[dict] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class InventoryStore:

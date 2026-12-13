@@ -8,6 +8,12 @@
 - Live tests with the MiniSMO Demo Network (DEMO-O-CU-CP / -O-CU-UP / -O-DU / -O-RU / DEMO-OCLOUD), VES re-emit
   and intents.
 
+## Next (from MiniSMO 0.7.2 testing)
+
+- Heartbeat supervision (TS 28.622 HeartbeatControl) for SUBSCRIBE-scope consumers: needs an own-object PUT path in
+  the write guard.
+- Re-test when MiniSMO answers P11–P13.
+
 ## 0.2
 
 - OAuth 2.0 against real identity providers (implemented and mock-tested in 0.1.0); private_key_jwt client auth (RFC 7523).

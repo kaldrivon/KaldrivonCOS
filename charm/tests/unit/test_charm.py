@@ -49,13 +49,16 @@ def test_renders_config_pushes_token_and_layer(tmp_path):
                        config={"mns-root": "https://smo:8770/3GPPManagement", "credentials-secret": s.id,
                                "tmf639-base": "https://smo:8770/tmf-api/resourceInventoryManagement/v4",
                                "inventory-dns": "ManagedElement=A; ManagedElement=B", "source-id": "lab",
-                               "pm-rewrite-file-hosts": "10.0.0.5", "trusted-ca": "-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"})
+                               "pm-rewrite-file-hosts": "10.0.0.5", "pm-allowed-file-hosts": "192.0.2.2",
+                               "inventory-container-dns": "SubNetwork=Lab; SubNetwork=East", "trusted-ca": "-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----"})
     c = ctx()
     out = c.run(c.on.pebble_ready(con), st)
     cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
     assert cfg["source"]["id"] == "lab" and cfg["source"]["token_file"] == f"{SECRETS}/token"
     assert cfg["inventory"]["dns"] == ["ManagedElement=A", "ManagedElement=B"]
     assert cfg["pm_files"]["rewrite_file_hosts"] == ["10.0.0.5"]
+    assert cfg["pm_files"]["allowed_file_hosts"] == ["192.0.2.2"]
+    assert cfg["inventory"]["container_dns"] == ["SubNetwork=Lab", "SubNetwork=East"]
     assert cfg["source"]["ca_file"].endswith("trusted-ca.pem")
     assert (tmp_path / "secrets" / "token").read_text() == "t0ken-value"
     from smo_observability.configuration.settings import Settings       # the connector accepts what the charm renders

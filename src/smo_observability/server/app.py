@@ -90,6 +90,11 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                     continue
                 b = mapped[1]
             nt = str(b.get("notificationType") or "")
+            if nt == "notifyAlarmListRebuilt":            # TS 28.532: the producer's list changed wholesale
+                rt.m.notifications.labels(src, FAULT_IF, "accepted").inc()
+                rt.events.emit("alarm.list_rebuilt", source=src, reason=str(b.get("reason") or "")[:200])
+                rt.request_reconcile()
+                continue
             res = rt.alarms.notify(nt, b)
             rt.m.notifications.labels(src, FAULT_IF, res).inc()
             if res == "accepted":

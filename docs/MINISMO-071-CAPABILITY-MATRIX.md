@@ -12,6 +12,10 @@ CHANGE scope) or, for R1 APIs, a CAPIF OAuth 2.0 access token (client-credential
 
 Classification legend: see `STANDARDS-MATRIX.md`.
 
+**0.7.2 note:** the unreleased 0.7.2 branch (commit 0ea55eb) closes several gaps below; status per gap and live
+results: `INTEROPERABILITY-GAPS.md` (top table) and `TEST-REPORT.md` section 2b. This matrix stays the 0.7.1
+baseline.
+
 ## Interfaces MiniSMO 0.7.1 exposes northbound
 
 | # | Interface | Base path in 0.7.1 | Spec family | Read ops the connector can use | Push / subscription | Classification |

@@ -121,6 +121,11 @@ class InventoryConfig(Strict):
     interval_s: int = Field(300, ge=30, le=86400)
     use_tmf639: bool = True
     dns: list[str] = Field(default_factory=list, description="Extra ManagedElement DNs to read over ProvMnS.")
+    container_dns: list[str] = Field(default_factory=list,
+                                     description="SubNetwork / MeContext DNs whose ManagedElements are enumerated with a "
+                                                 "scoped ProvMnS read (TS 28.532 getMOIAttributes, TS 28.622 "
+                                                 "containment). Lets a 3GPP-only producer serve the NF list.")
+    container_scope_level: int = Field(3, ge=1, le=10, description="scopeLevel for those reads (nesting depth)")
     attribute_allowlist: list[str] = Field(
         default_factory=lambda: ["administrativeState", "operationalState", "availabilityStatus", "userLabel",
                                  "vendorName", "swVersion", "managedElementTypeList", "locationName"])

@@ -3,6 +3,22 @@
 Each gap: what is missing, why it matters for observability, what the standard offers, and what the connector does
 meanwhile. Proposals for MiniSMO are in `MINISMO-STANDARDS-ENHANCEMENT-PROPOSALS.md`.
 
+## Status in MiniSMO 0.7.2 (branch feature/0.7.2, commit 0ea55eb, not released; live-tested 2026-12-13)
+
+| Gap | 0.7.2 | Verified live | Connector side |
+|---|---|---|---|
+| GAP-01 enumerate MEs over ProvMnS | resolved (scoped SubNetwork / MeContext read) | yes (L24) | `inventory.container_dns` |
+| GAP-02 subscribing needs OPERATE | resolved (SUBSCRIBE scope) | yes (L21, L28) | use a SUBSCRIBE token |
+| GAP-03 PM files only on demand | documented: an OSS can create a PerfMetricJob on MiniSMO's own DN | no (connector does not create jobs) | unchanged |
+| GAP-05 coordinates | resolved (TMF639 `place`, TMF675 point) | yes (L25) | `smo_managed_element_location`, dashboard 08 |
+| GAP-07 heartbeat for read-only consumers | SUBSCRIBE scope may own HeartbeatControl | no (connector does not use heartbeats yet) | roadmap |
+| GAP-08 audit content | RFC 5424 structured data, off until a PEN is configured | no | unchanged |
+| GAP-11 fileLocation vs certificate | resolved (own northbound certificate with that address) | yes (L26) | `allowed_file_hosts` instead of `rewrite_file_hosts` |
+| GAP-12 measurement names | mostly resolved: O-RAN identifiers, object RDNs; `.min/.max/.latest` suffixes are MiniSMO's own; interface counters stay IETF YANG paths | yes (L27) | none needed |
+| GAP-13 objectInstance in notifications | resolved | yes (L22) | no extra list read |
+| GAP-14 TMF642 id is a number | open | yes | converts to string |
+| GAP-15, GAP-16 | new, see below | yes | reconciliation covers them |
+
 ## GAP-01 — No standard enumeration of managed elements over ProvMnS
 ProvMnS reads in 0.7.1 need a DN that already names an NF (`ManagedElement=<MO ID>`). A `GET` of a SubNetwork or
 of the system DN does not return the contained ManagedElements.
@@ -101,3 +117,22 @@ Raise events (ALARM_RAISED → notifyNewAlarm / AlarmCreateEvent) stop after the
 (NF deletion), because new alarm ids are reused below MiniSMO's high-water mark. Reported to the MiniSMO
 maintainer on 2026-12-13. Evidence: `tests/interoperability/evidence/2026-12-13-minismo-0.7.1-tmf642-live.md`.
 The connector stays correct through reconciliation.
+
+## Found during live testing of 0.7.2 (2026-12-13)
+
+### GAP-15 — Severity changes are not notified
+An alarm whose severity changes (MAJOR → MINOR → CRITICAL in the test) produces no notifyChangedAlarm, although the
+subscription filter accepts that type. TS 28.532 defines notifyChangedAlarm for changes of perceivedSeverity.
+**Connector meanwhile:** the next list read applies the change (`alarm.changed`, reason `reconciled`).
+
+### GAP-16 — Deleting an NF removes its alarms silently
+The alarm rows of a deleted NF disappear without notifyClearedAlarm or notifyAlarmListRebuilt, and the subscription
+filter rejects notifyAlarmListRebuilt (`BAD_VALUE`). Consumers that rely on notifications keep those alarms
+forever. TS 28.532 offers notifyAlarmListRebuilt for exactly this.
+**Connector meanwhile:** reconciliation clears them; it asks for notifyAlarmListRebuilt and falls back to the core
+types when the producer refuses it.
+
+### Note — notification delay
+MiniSMO creates notifications on its engine cycle, about 2 s after the change. A poll that lands in between sees
+the change first; the connector then counts the notification as `late` (not `duplicate`) and writes no second
+lifecycle event.

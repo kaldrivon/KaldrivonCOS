@@ -94,7 +94,7 @@ async def _check(path: str, discover_only: bool) -> int:
                 out["managed_elements"] = await rt.sync_inventory()
                 out["prov_mns"] = rt.capabilities.get("3gpp-prov-mns").status
         print(json.dumps(out, indent=2))
-        bad = [c for c in caps.values() if c.status in ("unauthorized", "unreachable", "error", "invalid")]
+        bad = [c for c in caps.values() if c.status in ("unauthorized", "unreachable", "tls_error", "error", "invalid")]
         return 1 if bad else 0
     finally:
         await rt.client.aclose()

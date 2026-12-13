@@ -1,6 +1,6 @@
 # Test report — connector 0.1.0
 
-Date: 2026-12-13 (updated same day: TMF642, OAuth 2.0, hashes, SBOM). Environment: Linux x86_64 cloud workspace, Python 3.13. No Kubernetes, Juju, COS, Docker
+Date: 2026-12-13 (updated same day: TMF642, OAuth 2.0, hashes, SBOM, MiniSMO 0.7.2). Environment: Linux x86_64 cloud workspace, Python 3.13. No Kubernetes, Juju, COS, Docker
 daemon or Prometheus/Grafana/Loki was available in the development environment.
 
 Result vocabulary: PASS · FAIL · SKIPPED · UNSUPPORTED · NOT EXECUTED · BLOCKED.
@@ -19,8 +19,9 @@ running Kaldrivon MiniSMO 0.7.1 backend. Mock results are never counted as inter
 | Resilience (mock) — missed clear, restart rebuild, transient 500s with backoff, unreachable producer, Lease single leader / takeover / stale write refused, leadership switch, orphan subscription cleanup | 7 | PASS |
 | Unit — OAuth 2.0 client credentials (Basic / POST client auth, scope, cache, refresh before expiry, 401 → one refresh + retry, non-bearer and error answers refused, config rules) | 6 | PASS |
 | Integration (mock) — TMF642: mapping, events, cleared history skipped, hub + events end-to-end, guard allows only hub lifecycle, config rule | 6 | PASS |
+| Integration (mock) — 0.7.2 features: SubNetwork enumeration, coordinates, point parsing, late vs duplicate, notifyAlarmListRebuilt, subscription fallback | 7 | PASS |
 | Charm unit (ops.testing) — blocked states, https check, rendered config accepted by the connector schema, token file not in config, Pebble layer and checks, ports, TLS requirement for subscriptions, action, OAuth2 + TMF642 rendering, TMF642 needs base | 8 | PASS |
-| **Total** | **68** | **68 PASS, 0 FAIL** |
+| **Total** | **75** | **75 PASS, 0 FAIL** |
 
 Supply chain: `pip install --require-hashes -r requirements.lock` in a clean venv + `pip check`: PASS;
 `tools/gen_sbom.py --check` (CycloneDX 1.5, 18 components): PASS.
@@ -58,6 +59,26 @@ server (`app.netconf.testserver --all-features --demo-events`, SYNTHETIC alarms 
 | L18 | Own TMF642 hub subscription; events through the HTTPS callback; hub deleted on stop | PASS | 1 AlarmStateChangeEvent (clear) accepted; 0 hubs left after stop |
 | L19 | Missed raise events corrected by reconciliation | PASS (connector) / MiniSMO bug | 4 raises never sent by MiniSMO after NF delete + re-add (id reuse below its high-water mark); all 4 corrected by the next list read |
 | L16 | Read-only toward the producer | PASS (by construction) | the HTTP guard refuses everything but GET and the own-subscription POST/DELETE (unit-tested); MiniSMO's alarm list was unchanged by the connector during all runs |
+
+## 2b. Live interoperability with MiniSMO 0.7.2 (feature/0.7.2, commit 0ea55eb, unreleased)
+
+Same host and lab NF; database migrated in place from the 0.7.1 data folder. Evidence:
+`tests/interoperability/evidence/2026-12-13-minismo-0.7.2-live.md`.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L20 | Old trust (0.7.1 certificate) refused, reported as `tls_error` | PASS | new northbound certificate; connector now names TLS failures instead of `ConnectError` |
+| L21 | SUBSCRIBE token: discovery, list reads, own FaultMnS subscription | PASS | `subscription.created` |
+| L22 | Notifications carry objectInstance (P2) | PASS | `alarm.new` from notifications with `nf` set, no extra list read |
+| L23 | Raise events after NF delete + re-add (bug fix) | PASS | 4 raises delivered as notifications; ids continue (AUTOINCREMENT, pre-migration backup made) |
+| L24 | ManagedElements from one scoped ProvMnS read of SubNetwork=Lab (P6) | PASS | `GET …/SubNetwork=Lab?scopeType=BASE_NTH_LEVEL` |
+| L25 | Coordinates from TMF639 place → `smo_managed_element_location` (P7) | PASS | lab coordinates are synthetic |
+| L26 | PM file fetched from the advertised address with full TLS verification (P1) | PASS with `allowed_file_hosts` | the connector does not send its token to another host unless the operator lists it (by design). In this sandbox the address also needed `NO_PROXY` because of an outbound proxy |
+| L27 | O-RAN measurement identifiers and object RDNs in files (P4) | PASS | `RX_ON_TIME`, `RX_POWER.max`, `object=transceiver=0`; interface counters remain IETF YANG paths |
+| L28 | SUBSCRIBE token may delete its own subscription, may not acknowledge | PASS | 0 subscriptions left; `PATCH /alarms/18` → 403 |
+| L29 | Severity change notified | FAIL (MiniSMO, GAP-15) | corrected by reconciliation |
+| L30 | NF deletion notified / notifyAlarmListRebuilt accepted | FAIL (MiniSMO, GAP-16) | subscription with notifyAlarmListRebuilt refused with 400; connector falls back to the core types (PASS) |
+| L31 | Late clear counted as `late` | PASS | `result="late"` |
 
 ## 3. Not executed in this environment
 

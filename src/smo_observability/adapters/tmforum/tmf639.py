@@ -29,6 +29,8 @@ class Resource:
     operational_state: str
     administrative_state: str
     place: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 def _chars(r: dict) -> dict:
@@ -39,12 +41,35 @@ def _chars(r: dict) -> dict:
     return out
 
 
-def _place(r: dict) -> str:
+def _places(r: dict) -> list:
     p = r.get("place")
-    if isinstance(p, list):
-        p = p[0] if p else None
-    if isinstance(p, dict):
-        return str(p.get("name") or p.get("id") or "")
+    return p if isinstance(p, list) else [p] if isinstance(p, dict) else []
+
+
+def _point(r: dict) -> tuple[Optional[float], Optional[float]]:
+    """WGS 84 point from a TMF675 GeographicLocation in `place` (GeographicPoint x = latitude, y = longitude)."""
+    for p in _places(r):
+        if not isinstance(p, dict) or p.get("@type") != "GeographicLocation":
+            continue
+        if str(p.get("geometryType") or "point").lower() != "point":
+            continue
+        if str(p.get("spatialRef") or "WGS84").replace(" ", "").upper() not in ("WGS84", "EPSG:4326"):
+            continue
+        g = p.get("geometry")
+        g = g[0] if isinstance(g, list) and g else g
+        try:
+            lat, lon = float(g["x"]), float(g["y"])
+        except (TypeError, KeyError, ValueError):
+            continue
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
+    return None, None
+
+
+def _place(r: dict) -> str:
+    for p in _places(r):
+        if isinstance(p, dict) and p.get("@type") != "GeographicLocation":
+            return str(p.get("name") or p.get("id") or "")
     return ""
 
 
@@ -67,12 +92,14 @@ class Tmf639:
                 if not isinstance(it, dict) or it.get("@type", "LogicalResource") != "LogicalResource":
                     continue
                 ch = _chars(it)
+                lat, lon = _point(it)
                 out.append(Resource(id=str(it.get("id")), name=str(it.get("name") or it.get("id")),
                                     category=str(it.get("category") or ""), dn=ch.get("distinguishedName"),
                                     nf_type=str(ch.get("nfType") or it.get("category") or ""),
                                     vendor=str(ch.get("vendor") or ""), sw_version=str(it.get("resourceVersion") or ""),
                                     operational_state=str(it.get("operationalState") or ""),
-                                    administrative_state=str(it.get("administrativeState") or ""), place=_place(it)))
+                                    administrative_state=str(it.get("administrativeState") or ""), place=_place(it),
+                                    latitude=lat, longitude=lon))
             total = r.headers.get("x-total-count")
             if len(items) < PAGE or (total and total.isdigit() and (page + 1) * PAGE >= int(total)):
                 break

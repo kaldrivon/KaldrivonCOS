@@ -21,6 +21,18 @@ class WriteRefused(RuntimeError):
     """A non-read request that the guard does not allow."""
 
 
+def is_tls_error(e: BaseException) -> bool:
+    """True when a connection failed on certificate or TLS negotiation (httpx wraps ssl errors in ConnectError)."""
+    seen = 0
+    while e is not None and seen < 6:
+        if isinstance(e, ssl.SSLError):
+            return True
+        if "CERTIFICATE_VERIFY_FAILED" in str(e) or "SSL:" in str(e):
+            return True
+        e, seen = (e.__cause__ or e.__context__), seen + 1
+    return False
+
+
 def ssl_context(src: SourceConfig) -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=str(src.ca_file) if src.ca_file else None)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2

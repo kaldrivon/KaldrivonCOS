@@ -168,8 +168,15 @@ class StateCollector(Collector):
                 ops.add_metric([src, e.dn], 1)
             elif st in ("disable", "disabled"):
                 ops.add_metric([src, e.dn], 0)
+        loc = GaugeMetricFamily("smo_managed_element_location", "WGS 84 position of a managed element from standardized "
+                                "inventory (TMF639 place / TMF675 GeographicLocation); value 1", labels=["source", "nf", "name",
+                                                                                                          "latitude", "longitude"])
+        for e in rt.inventory.elements.values():
+            if e.latitude is not None and e.longitude is not None:
+                loc.add_metric([src, e.dn, e.name, f"{e.latitude:.6f}", f"{e.longitude:.6f}"], 1)
         yield info
         yield ops
+        yield loc
         if rt.inventory.last_sync:
             inv = GaugeMetricFamily("smo_inventory_last_sync_timestamp_seconds", "Last inventory sync", labels=["source"])
             inv.add_metric([src], rt.inventory.last_sync)

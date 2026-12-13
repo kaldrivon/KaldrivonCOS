@@ -29,6 +29,8 @@ class MockProducer:
         self.alarms: dict[str, dict] = {}
         self.subscriptions: dict[str, dict] = {}
         self.hubs: dict[str, dict] = {}
+        self.supported_types = {"notifyNewAlarm", "notifyChangedAlarm", "notifyClearedAlarm", "notifyAckStateChanged",
+                                "notifyComments", "notifyAlarmListRebuilt"}
         self.history: dict[str, dict] = {}          # cleared alarms a TMF642 producer may still list
         self.files: dict[str, bytes] = {}
         self.mois: dict[str, dict] = {}
@@ -53,8 +55,10 @@ class MockProducer:
         self.history[aid] = a
         return a
 
-    def add_nf(self, dn: str, name: str, nf_type: str, op: str = "enable"):
-        self.resources.append({"id": f"nf-{len(self.resources) + 1}", "@type": "LogicalResource", "name": name,
+    def add_nf(self, dn: str, name: str, nf_type: str, op: str = "enable", lat=None, lon=None):
+        place = ({"@type": "GeographicLocation", "geometryType": "point", "spatialRef": "WGS84",
+                  "geometry": [{"x": f"{lat:.6f}", "y": f"{lon:.6f}"}], "role": "location"} if lat is not None else None)
+        self.resources.append({**({"place": place} if place else {}),"id": f"nf-{len(self.resources) + 1}", "@type": "LogicalResource", "name": name,
                                "category": "NetworkFunction", "resourceVersion": "1.0", "operationalState": op,
                                "resourceCharacteristic": [{"name": "nfType", "value": nf_type},
                                                           {"name": "distinguishedName", "value": dn},
@@ -96,6 +100,9 @@ class MockProducer:
             if (g := await guard(req)):
                 return g
             body = await req.json()
+            types = (body.get("filter") or {}).get("notificationTypes") or []
+            if any(t not in self.supported_types for t in types):
+                return JSONResponse({"error": {"errorInfo": "unsupported notificationTypes"}}, 400)
             sid = str(next(self._ids))
             self.subscriptions[sid] = body
             return JSONResponse({"id": sid, **body}, 201, headers={"Location": f"{fb}/subscriptions/{sid}"})
@@ -111,6 +118,23 @@ class MockProducer:
                 return g
             dn = ",".join(p for p in req.path_params["path"].split("/") if p)
             m = self.mois.get(dn)
+            below = [d for d in self.mois if d.startswith(dn + ",")]
+            if m is None and below and req.query_params.get("scopeType") in ("BASE_NTH_LEVEL", "BASE_ALL", "BASE_SUBTREE"):
+                want = (req.query_params.get("attributes") or "").split(",")
+
+                def node(cur):                      # TS 28.532 JSON: contained objects grouped by class
+                    out = {"id": cur.rsplit("=", 1)[-1], "attributes": {}}
+                    kids = {}
+                    for d in below:
+                        if d.startswith(cur + ","):
+                            child = cur + "," + d[len(cur) + 1:].split(",", 1)[0]
+                            kids.setdefault(child.rsplit(",", 1)[-1].split("=")[0], set()).add(child)
+                    for cls, cs in kids.items():
+                        out[cls] = [({"id": c.rsplit("=", 1)[-1],
+                                      "attributes": {k: v for k, v in self.mois[c]["attributes"].items() if k in want}}
+                                     if c in self.mois else node(c)) for c in sorted(cs)]
+                    return out
+                return JSONResponse({**node(dn), "objectClass": dn.rsplit(",", 1)[-1].split("=")[0]})
             if m is None:
                 return JSONResponse({"type": "NOT_FOUND", "status": "404"}, 404)
             attrs = m["attributes"]

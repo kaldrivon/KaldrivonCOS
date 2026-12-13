@@ -15,4 +15,8 @@ First version.
 - TM Forum TMF642 as an alternative alarm source (list + own hub subscription), live-tested.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.
 - Hashes in `requirements.lock`, CycloneDX SBOM, both checked in CI.
-- Gap analysis and MiniSMO enhancement proposals; test report with live MiniSMO 0.7.1 evidence.
+- Inventory from one scoped ProvMnS read of SubNetwork / MeContext DNs; coordinates from TMF639 `place`;
+  dashboard 08 Geographic Network Overview.
+- `late` notification result; notifyAlarmListRebuilt handling with fallback when a producer refuses it; TLS
+  failures reported as `tls_error`.
+- Gap analysis and MiniSMO enhancement proposals; test report with live MiniSMO 0.7.1 and 0.7.2 evidence.

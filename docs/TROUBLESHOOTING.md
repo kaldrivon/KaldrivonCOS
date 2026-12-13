@@ -38,7 +38,8 @@ Threshold is an example; tune it.
 ## Interface unavailable
 `SmoInterfaceUnavailable` / `smo_interface_up == 0`. Loki `collection.failed` gives the reason:
 `ConnectError` (network, DNS, firewall, SMO down), `ConnectTimeout`, `http_5xx` (producer error),
-`SSLError`-type errors (see Certificates). From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
+`tls_error` (see Certificates). An outbound proxy set through `HTTPS_PROXY` is used by the connector; add the SMO's
+addresses to `NO_PROXY` when it must be reached directly. From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
 
 ## Authentication
 `SmoAuthenticationFailing`: HTTP 401/403. Token revoked or wrong scope. Rotate: `juju update-secret
@@ -55,7 +56,8 @@ Notifications not arriving although subscribed: check in the SMO whether deliver
 callback not trusted, wrong `callback-base-url`, firewall to the NodePort).
 
 ## Notifications
-`SmoNotificationsRejected`: `rejected` = wrong secret in the callback path (an old subscription from a previous
+`SmoNotificationsRejected`: `late` = the notification arrived after a list read had already applied it (normal when the producer delays
+notifications); `duplicate` = the same notification again; `rejected` = wrong secret in the callback path (an old subscription from a previous
 process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / not a known notification type.
 
 ## Leader
@@ -63,7 +65,9 @@ process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / no
 `--trust` was given under Juju for `ha-mode=kubernetes-lease`. `kubectl -n <ns> get lease <name> -o yaml`.
 
 ## Certificates
-`SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
+Discovery status `tls_error`: the producer's certificate is not signed by `ca_file`, or the host in the URL is not in
+its SANs. After a producer changes its certificate (for example MiniSMO 0.7.1 → 0.7.2) the connector must be given
+the new one. `SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
 host in `mns_root` must be in its SANs. Check with
 `openssl s_client -connect <host>:<port> -CAfile <ca> -verify_hostname <host> </dev/null | grep Verify`.
 

@@ -13,7 +13,7 @@ from typing import Optional
 import httpx
 
 from ..configuration.settings import Settings
-from ..security.http import GuardedClient
+from ..security.http import GuardedClient, is_tls_error
 
 
 @dataclass
@@ -37,6 +37,8 @@ def _classify(e: Exception) -> tuple[str, str]:
         if c in (404, 405, 501):
             return "not_offered", f"HTTP {c}"
         return "error", f"HTTP {c}"
+    if is_tls_error(e):
+        return "tls_error", "certificate or TLS negotiation failed: check ca_file and the host name in the URL"
     if isinstance(e, (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError)):
         return "unreachable", type(e).__name__
     if isinstance(e, ValueError):

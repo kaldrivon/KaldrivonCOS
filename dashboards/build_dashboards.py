@@ -21,7 +21,7 @@ TAGS = ["kaldrivon", "smo-observability", "telecom"]
 UID_PREFIX = "kdv-smo-"
 TITLES = {
     "01": "Network Operations Overview", "02": "Fault Management", "03": "Alarm Analysis and Trends",
-    "04": "RAN Performance", "06": "Network Function Inventory", "15": "Intent-Based Service Assurance",
+    "04": "RAN Performance", "06": "Network Function Inventory", "08": "Geographic Network Overview", "15": "Intent-Based Service Assurance",
     "19": "Connector Health", "20": "Standards and Interface Availability", "21": "Cross-Domain Service Assurance",
 }
 
@@ -287,6 +287,47 @@ def inventory() -> D:
     return d
 
 
+# ---------------------------------------------------------------------------------------------- 08 geography
+def geography() -> D:
+    d = D("08", "Managed elements on a map, from the WGS 84 point the producer gives in TMF639 `place` (TMF675 "
+          "GeographicLocation). Colour: active critical + major alarms on that NF. NFs without coordinates are listed "
+          "below the map, not placed anywhere. Needs a base-map tile source reachable from the Grafana server.",
+          DS_VARS + [SOURCE])
+    geo_tf = [{"id": "joinByField", "options": {"byField": "nf", "mode": "outer"}},
+              {"id": "convertFieldType", "options": {"conversions": [
+                  {"targetField": "latitude", "destinationType": "number"},
+                  {"targetField": "longitude", "destinationType": "number"}], "fields": {}}},
+              {"id": "filterByValue", "options": {"type": "include", "match": "all", "filters": [
+                  {"fieldName": "latitude", "config": {"id": "isNotNull", "options": {}}}]}},
+              {"id": "organize", "options": {"excludeByName": {"Time": True, "Time 1": True, "Time 2": True,
+                                                                "Value #A": True},
+                                             "renameByName": {"Value #B": "critical+major"}}}]
+    d.panel("geomap", "Network functions", [
+        inst('max by (nf, name, latitude, longitude) (smo_managed_element_location{source=~"$source"})'),
+        inst('sum by (nf) (smo_alarms_active_by_nf{source=~"$source",severity=~"CRITICAL|MAJOR"})')],
+        w=24, h=14, transformations=geo_tf,
+        thresholds=[{"color": "green", "value": None}, {"color": "#FF780A", "value": 1}, {"color": "#C4162A", "value": 3}],
+        options={"view": {"id": "fit", "lat": 0, "lon": 0, "zoom": 2}, "controls": {"showZoom": True, "mouseWheelZoom": True},
+                 "basemap": {"type": "default", "name": "Basemap"},
+                 "layers": [{"type": "markers", "name": "NFs", "location": {"mode": "coords", "latitude": "latitude",
+                                                                            "longitude": "longitude"},
+                             "config": {"showLegend": True, "style": {
+                                 "size": {"fixed": 8}, "color": {"field": "critical+major", "fixed": "green"},
+                                 "text": {"field": "name", "mode": "field"},
+                                 "textConfig": {"fontSize": 11, "offsetY": -14}}},
+                             "tooltip": True}],
+                 "tooltip": {"mode": "details"}},
+        description="Marker colour: green none, orange 1-2, red 3 or more critical/major alarms (example thresholds).")
+    d.panel("stat", "NFs with coordinates", [q('count(smo_managed_element_location{source=~"$source"}) or vector(0)')], w=12, h=4)
+    d.panel("stat", "NFs without coordinates", [q('count(smo_managed_element_info{source=~"$source"} unless on(nf) '
+                                                  'smo_managed_element_location) or vector(0)')], w=12, h=4,
+            thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}],
+            description="Not placed on the map: the producer gives no point for them.")
+    d.panel("table", "Not on the map", [inst('smo_managed_element_info{source=~"$source"} unless on(nf) smo_managed_element_location')],
+            w=24, h=7, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "Value": True, "__name__": True}}}])
+    return d
+
+
 # ---------------------------------------------------------------------------------------------- 15 intents
 def intents() -> D:
     d = D("15", "Intent fulfilment as the producer reports it in 3GPP TS 28.312 IntentReports (read over the "
@@ -402,7 +443,7 @@ def cross_domain() -> D:
 
 
 def main() -> None:
-    for fn in (overview, fault, alarm_analysis, ran_perf, inventory, intents, health, standards, cross_domain):
+    for fn in (overview, fault, alarm_analysis, ran_perf, inventory, geography, intents, health, standards, cross_domain):
         d = fn()
         name = f"{d.num}-{TITLES[d.num].lower().replace(' ', '-')}.json"
         (OUT / name).write_text(json.dumps(d.dump(), indent=2) + "\n")

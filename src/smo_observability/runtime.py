@@ -33,7 +33,7 @@ from .models.alarm import Alarm
 from .models.state import InventoryStore, ManagedElement, PmStore
 from .reconciliation.alarm_store import AlarmStore
 from .security import certs
-from .security.http import GuardedClient
+from .security.http import GuardedClient, is_tls_error
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
@@ -99,7 +99,7 @@ class Runtime:
     def _fail(self, iface: str, e: Exception) -> None:
         src = self.settings.source.id
         self.m.interface_up.labels(src, iface).set(0)
-        reason = type(e).__name__
+        reason = "tls_error" if is_tls_error(e) else type(e).__name__
         if isinstance(e, httpx.HTTPStatusError):
             reason = f"http_{e.response.status_code}"
             if e.response.status_code in (401, 403):
@@ -153,15 +153,35 @@ class Runtime:
                     found[r.dn] = ManagedElement(dn=r.dn, name=r.name, nf_type=r.nf_type, vendor=r.vendor,
                                                  sw_version=r.sw_version, operational_state=r.operational_state,
                                                  administrative_state=r.administrative_state, site=r.place,
-                                                 origin="tmf639")
+                                                 origin="tmf639", latitude=r.latitude, longitude=r.longitude)
                 self._ok(TMF639_IF)
             except Exception as e:  # noqa: BLE001
                 self._fail(TMF639_IF, e)
+        enumerated: set[str] = set()
+        if self.prov:
+            for cdn in s.inventory.container_dns:
+                try:
+                    mes = await self._timed(PROV_IF, lambda cdn=cdn: self.prov.managed_elements(cdn))
+                    for dn, attrs in mes.items():
+                        e = found.setdefault(dn, ManagedElement(dn=dn, name=dn.rsplit("=", 1)[-1], origin="provmns"))
+                        e.attributes = {**(e.attributes or {}), **attrs}
+                        enumerated.add(dn)
+                    self._ok(PROV_IF)
+                except Exception as ex:  # noqa: BLE001
+                    self._fail(PROV_IF, ex)
         for dn in s.inventory.dns:
             found.setdefault(dn, ManagedElement(dn=dn, name=dn.rsplit("=", 1)[-1], origin="config"))
         if self.prov and found and self.capabilities.get(PROV_IF, Capability("", "", None, "pending")).status != "not_offered":
             ok = 0
             for dn, e in found.items():
+                if dn in enumerated:                        # attributes came with the scoped read
+                    a = e.attributes or {}
+                    e.operational_state = str(a.get("operationalState") or e.operational_state)
+                    e.administrative_state = str(a.get("administrativeState") or e.administrative_state)
+                    e.vendor = e.vendor or str(a.get("vendorName") or "")
+                    e.sw_version = e.sw_version or str(a.get("swVersion") or "")
+                    ok += 1
+                    continue
                 try:
                     attrs = await self._timed(PROV_IF, lambda dn=dn: self.prov.attributes(dn))
                     e.attributes = attrs
@@ -313,7 +333,8 @@ class Runtime:
                     url = await self.fault.subscribe(self.callback_secret)
                     self._remember_subscription(url)
                     self.m.subscription_active.labels(src, self.fault_if).set(1)
-                    self.events.emit("subscription.created", source=src, interface=self.fault_if, subscription=url)
+                    self.events.emit("subscription.created", source=src, interface=self.fault_if, subscription=url,
+                                     notification_types=getattr(self.fault, "notification_types", None))
                     self._reconcile_now.set()            # close the gap between the last poll and the subscription
                     bo.reset()
                 except Exception as e:  # noqa: BLE001

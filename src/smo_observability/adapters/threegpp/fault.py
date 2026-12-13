@@ -61,12 +61,21 @@ class FaultMnS:
                 out[sev.upper()] = v
         return out
 
+    CORE_TYPES = ["notifyNewAlarm", "notifyChangedAlarm", "notifyClearedAlarm", "notifyAckStateChanged"]
+    OPTIONAL_TYPES = ["notifyAlarmListRebuilt"]
+
     async def subscribe(self, secret: str) -> str:
+        """Subscribe with the core alarm notifications plus notifyAlarmListRebuilt. A producer that answers 400 to a
+        type it does not offer gets a second request with the core types only (`self.notification_types` says which
+        were accepted)."""
         cb = str(self.s.fault.callback_base_url).rstrip("/") + f"{self.CALLBACK}/{secret}"
-        r = await self.c.request("POST", f"{self.base}/subscriptions",
-                                 json={"consumerReference": cb, "timeTick": 60,
-                                       "filter": {"notificationTypes": ["notifyNewAlarm", "notifyChangedAlarm",
-                                                                        "notifyClearedAlarm", "notifyAckStateChanged"]}})
+        for types in (self.CORE_TYPES + self.OPTIONAL_TYPES, self.CORE_TYPES):
+            r = await self.c.request("POST", f"{self.base}/subscriptions",
+                                     json={"consumerReference": cb, "timeTick": 60,
+                                           "filter": {"notificationTypes": types}})
+            if r.status_code != 400:
+                break
+        self.notification_types = types
         r.raise_for_status()
         loc = r.headers.get("location")
         sid = (r.json() or {}).get("id") if r.content else None

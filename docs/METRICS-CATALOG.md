@@ -33,6 +33,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_inventory_last_sync_timestamp_seconds` | gauge | source | Last inventory sync |
 | `smo_leader` | gauge |  | 1 when this replica runs collection and subscriptions |
 | `smo_managed_element_info` | gauge | name, nf, nf_type, site, source, sw_version, vendor | Managed elements known from standardized inventory |
+| `smo_managed_element_location` | gauge | latitude, longitude, name, nf, source | WGS 84 position of a managed element from standardized inventory (TMF639 place / TMF675 GeographicLocation); value 1 |
 | `smo_managed_element_operational_state` | gauge | nf, source | 1 enabled, 0 disabled (absent: unknown) |
 | `smo_notifications_received_total` | counter | interface, result, source | Notifications received, by result (accepted, duplicate, out_of_order, invalid, rejected) |
 | `smo_pm_files_total` | counter | result, source | PM files handled, by result |

@@ -144,8 +144,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             "fault": {"interface": str(c["fault-interface"]),
                       "poll_interval_s": int(c["fault-poll-interval"]), "subscribe": bool(c["fault-subscribe"]),
                       **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {})},
-            "inventory": {"interval_s": int(c["inventory-interval"]), "dns": _split(c["inventory-dns"], ";")},
-            "pm_files": {"interval_s": int(c["pm-interval"]), "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ",")},
+            "inventory": {"interval_s": int(c["inventory-interval"]), "dns": _split(c["inventory-dns"], ";"),
+                          "container_dns": _split(c["inventory-container-dns"], ";")},
+            "pm_files": {"interval_s": int(c["pm-interval"]), "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
+                         "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ",")},
             "ves": {"enabled": bool(c["ves-enabled"]),
                     **({"basic_auth_user": str(c["ves-user"]), "basic_auth_password_file": f"{SECRETS}/ves-password"}
                        if c.get("ves-user") and has_ves_password else {})},
@@ -271,7 +273,8 @@ class SmoObservabilityCharm(ops.CharmBase):
             return
         ifs = caps.get("interfaces", {})
         ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
-        bad = sorted(k for k, v in ifs.items() if v.get("status") in ("unauthorized", "unreachable", "error", "invalid"))
+        bad = sorted(k for k, v in ifs.items()
+                     if v.get("status") in ("unauthorized", "unreachable", "tls_error", "error", "invalid"))
         if bad:
             event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
         event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
