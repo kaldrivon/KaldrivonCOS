@@ -19,7 +19,7 @@ meanwhile. Proposals for MiniSMO are in `MINISMO-STANDARDS-ENHANCEMENT-PROPOSALS
 | GAP-14 TMF642 id is a number | withdrawn: TMF642 v4.0.0 defines `Alarm.id` as an integer, so MiniSMO is correct | n/a | accepts numbers and strings |
 | GAP-15 severity changes not notified | resolved in e1246f8 (notifyChangedAlarm) | yes (L32) | none needed |
 | GAP-16 NF deletion silent | resolved in e1246f8 (one notifyClearedAlarm per alarm; notifyAlarmListRebuilt accepted) | yes (L33, L34) | none needed |
-| GAP-17 notification body built at send time | open, found in e1246f8 testing | yes (L36) | treats a raise that says CLEARED as the clear |
+| GAP-17 notification body built at send time | resolved in 0241fc0 (raise sent with its real severity, then the clear, in order) | yes (L37, L38) | keeps its guard: a raise that says CLEARED counts as the clear |
 
 ## GAP-01 — No standard enumeration of managed elements over ProvMnS
 ProvMnS reads in 0.7.1 need a DN that already names an NF (`ManagedElement=<MO ID>`). A `GET` of a SubNetwork or
@@ -142,7 +142,7 @@ lifecycle event.
 
 ## Found during live testing of e1246f8 (2026-12-15)
 
-### GAP-17 — Notification body reflects the alarm at send time, not at the event
+### GAP-17 — Notification body reflects the alarm at send time, not at the event (resolved in 0241fc0)
 When an alarm is raised and cleared within one engine cycle, MiniSMO sends notifyClearedAlarm first and then a
 notifyNewAlarm whose body already says `perceivedSeverity: CLEARED`, with an `eventTime` later than the clear. The
 body is read from the current alarm row when the notification is sent (`ops/mns.py`, `convert`), not from the

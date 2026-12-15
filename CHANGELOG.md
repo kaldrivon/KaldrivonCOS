@@ -14,6 +14,7 @@ First version.
 - Ubuntu rock and Dockerfile; plain Kubernetes manifests.
 - TM Forum TMF642 as an alternative alarm source (list + own hub subscription), live-tested.
 - A raise or change notification that already reports CLEARED is applied as the clear, never shown as an active alarm.
+- A change notification that a list read already applied counts as `late` instead of a second change event.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.
 - Hashes in `requirements.lock`, CycloneDX SBOM, both checked in CI.
 - Inventory from one scoped ProvMnS read of SubNetwork / MeContext DNs; coordinates from TMF639 `place`;

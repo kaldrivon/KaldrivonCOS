@@ -149,9 +149,9 @@ class AlarmStore:
                        cur, "notification")
             return "accepted"
         a = self._from_body(aid, body, etime, cur)
-        if cur is not None and ntype == "notifyNewAlarm" and cur.origin == "poll" and \
+        if cur is not None and ntype in ("notifyNewAlarm", "notifyChangedAlarm") and cur.origin == "poll" and \
                 (cur.severity, cur.specific_problem) == (a.severity, a.specific_problem):
-            self.stats["late"] += 1                  # the list read already added it with the same content
+            self.stats["late"] += 1                  # the list read already applied this raise or change
             return "late"
         self.active[aid] = a
         self._cleared.pop(aid, None)

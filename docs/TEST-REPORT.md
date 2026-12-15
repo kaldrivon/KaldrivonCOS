@@ -91,7 +91,20 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-e1246f8-live
 | L34 | Subscription with notifyAlarmListRebuilt | PASS | accepted (201), no fallback needed |
 | L35 | Alarm ids after NF delete + re-add | PASS | new ids continue above the deleted ones (29, 30, …); raises delivered |
 | L36 | Raise and clear within one cycle | FAIL (MiniSMO, GAP-17); PASS after connector fix | clear arrived before the raise and the raise said CLEARED; alarm showed active until the next list read. Connector now treats it as the clear (unit test added) |
-| — | TMF642 AlarmAttributeValueChangeEvent on severity change | NOT EXECUTED | this run used the 3GPP interface only |
+
+## 2d. Retest of MiniSMO feature/0.7.2 commit 0241fc0 (2026-12-15, unreleased)
+
+Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-0241fc0-live.md`.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L37 | Raise and clear within one cycle, 3GPP (P14) | PASS | notifyNewAlarm (MINOR, no alarmClearedTime) then notifyClearedAlarm; `alarm.new` then `alarm.cleared`, both from notifications, no correction |
+| L38 | Raise and clear within one cycle, TMF642 (P14) | PASS | AlarmCreateEvent (state raised, major) then AlarmStateChangeEvent (cleared) |
+| L39 | Severity change on TMF642 (P12) | PASS | AlarmAttributeValueChangeEvent, `alarm.changed` reason `notification` |
+| L40 | Database update 62 on the existing lab data | PASS | ran at start-up, backup written first |
+| L41 | Delivery order and completeness | PASS | all 3GPP and TMF642 deliveries `DELIVERED`; raise always before its clear |
+| L42 | Change notification after the list read already applied it | PASS after connector fix | was counted as a second `alarm.changed`; now `late`. Notifications reach the receiver about 5 s after MiniSMO queues them, so a 30 s list read sometimes sees a change first |
+| — | Webhook with minimum severity MAJOR; slow or unreachable receiver | NOT EXECUTED | covered by MiniSMO's own N90 tests; the connector has no such webhook |
 
 ## 3. Not executed in this environment
 

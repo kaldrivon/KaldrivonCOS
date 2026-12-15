@@ -91,3 +91,14 @@ def test_raise_carrying_cleared_severity_never_activates():
     ev.clear()
     assert s.notify(*n("30", "notifyChangedAlarm", T0 + timedelta(seconds=3), perceivedSeverity="CLEARED")) == "accepted"
     assert "30" not in s.active and ev == [("cleared", "30", "notification")]
+
+
+def test_change_already_applied_by_list_read_is_late():
+    s, ev = store()
+    s.reconcile([mk("1", sev="MAJOR")])
+    s.reconcile([mk("1", sev="CRITICAL")])          # the list read sees the change first
+    ev.clear()
+    assert s.notify(*n("1", "notifyChangedAlarm", T0 + timedelta(seconds=5), perceivedSeverity="CRITICAL")) == "late"
+    assert ev == []
+    assert s.notify(*n("1", "notifyChangedAlarm", T0 + timedelta(seconds=9), perceivedSeverity="MINOR")) == "accepted"
+    assert ev == [("changed", "1", "notification")]
