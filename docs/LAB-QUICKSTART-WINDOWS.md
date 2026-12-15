@@ -106,9 +106,17 @@ multipass shell cos-lab
 
 Inside the VM:
 
+The repository is private, so copy the script into the VM from Windows (download `deployment/lab/install-lab.sh`
+from GitHub first), in PowerShell:
+
+```powershell
+multipass transfer .\install-lab.sh cos-lab:/home/ubuntu/install-lab.sh
+```
+
+Then inside the VM:
+
 ```bash
-git clone https://github.com/kaldrivon/KaldrivonCOS.git
-bash KaldrivonCOS/deployment/lab/install-lab.sh
+bash install-lab.sh
 ```
 
 It asks:
