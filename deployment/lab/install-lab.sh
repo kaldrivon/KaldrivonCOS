@@ -1,69 +1,110 @@
 #!/usr/bin/env bash
-# Kaldrivon SMO Observability - one-command lab install.
+# Kaldrivon SMO Observability - install the connector, with or without a lab around it.
 #
-# Run INSIDE a fresh Ubuntu 24.04 VM (see docs/LAB-QUICKSTART.md for creating it with Multipass):
-#   bash install-lab.sh                   full install; asks at the end whether to turn on live notifications
-#   bash install-lab.sh --notifications   only the notification step, on a lab that is already installed
+#   bash install-lab.sh                  Lab in a fresh Ubuntu 24.04 VM: Canonical Kubernetes, Juju, COS Lite and the
+#                                        connector. When a Juju controller already exists, it offers to use it and
+#                                        installs only what is missing.
+#   bash install-lab.sh --charm-only     Only the connector, on an existing Juju controller with a Kubernetes cloud.
+#                                        Connects to COS when the controller offers it (prometheus_scrape,
+#                                        grafana_dashboard, loki_push_api); nothing else is installed or changed.
+#   bash install-lab.sh --notifications  Only the live-notification step, on an installation that already exists.
 #
-# It installs Canonical Kubernetes, Juju and COS Lite, deploys the connector from Charmhub, connects it to COS and
-# to your management system, and asks you to confirm the system's certificate fingerprint. It asks three questions:
-# the system's https address, a read-only API token, and whether the certificate fingerprint is right.
-# Steps that are already done are skipped, so it is safe to run again after an interruption.
-#
-# Status: written against the documented commands of each tool; NOT yet run end to end on a real VM. Report what
-# breaks. Lab use only: single node, edge channel of the connector.
+# It asks for the management system's https address, an API token, and whether the certificate fingerprint is right;
+# at the end whether to turn on live notifications. Steps that are done already are skipped, so a re-run is safe.
 #
 # Environment overrides (optional):
-#   NOTIFICATIONS=y|n (skip the question), JOB_DN (where the PM jobs are created, default SubNetwork=DEMO),
-#   SMO_URL, SMO_SOURCE_ID, LB_IP (free address for the load balancer), K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
+#   SMO_URL, SMO_SOURCE_ID, SMO_MODEL (default smo), SMO_CLOUD (cloud for a new connector model),
+#   COS_MODEL (default cos), COS_PROMETHEUS_OFFER, COS_GRAFANA_OFFER, COS_LOKI_OFFER (offer URLs; found automatically),
+#   NOTIFICATIONS=y|n, CB_HOST (address of a cluster node the management system reaches; default the VM address),
+#   JOB_DN (where PM jobs are created, default SubNetwork=DEMO), LB_IP (free address for the lab load balancer),
+#   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
+#
+# Status: the lab path ran end to end on a Windows laptop (Multipass) on 2026-12-15 after the fixes recorded in the
+# handbook (chapter 23); --charm-only and the notification step are new and not yet run on a real cluster.
 set -euo pipefail
-NOTIFY_ONLY=""
-[ "${1:-}" = "--notifications" ] && NOTIFY_ONLY=1
-
-APP=kaldrivon-smo-observability-k8s
-JUJU_CHANNEL=${JUJU_CHANNEL:-3.6/stable}
-CONNECTOR_CHANNEL=${CONNECTOR_CHANNEL:-latest/edge}
-CONTROLLER=lab
-CLOUD=ck8s
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# ------------------------------------------------------------------ 0. checks and questions
+MODE=lab
+NOTIFY_ONLY=""
+DEPLOY_COS=""
+for arg in "$@"; do
+  case "$arg" in
+    --charm-only) MODE=charm;;
+    --notifications) NOTIFY_ONLY=1; MODE=charm;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0;;
+    *) fail "unknown option: $arg (see --help)";;
+  esac
+done
+
+APP=kaldrivon-smo-observability-k8s
+JUJU_CHANNEL=${JUJU_CHANNEL:-3.6/stable}
+CONNECTOR_CHANNEL=${CONNECTOR_CHANNEL:-latest/edge}
+SMO_MODEL=${SMO_MODEL:-smo}
+COS_MODEL=${COS_MODEL:-cos}
+CONTROLLER=lab
+CLOUD=ck8s
+VM_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+
+# kubectl of the cluster the connector runs on: Canonical Kubernetes on this machine, else a configured kubectl
+kc() {
+  if have k8s && sudo k8s kubectl version >/dev/null 2>&1; then sudo k8s kubectl "$@"
+  elif have kubectl; then kubectl "$@"
+  else return 127; fi
+}
+
+# ------------------------------------------------------------------ 0. what is here already
 [ "$(id -u)" -ne 0 ] || fail "run as your normal user (the script uses sudo where needed)"
-. /etc/os-release
-[ "${ID:-}" = ubuntu ] || fail "this script expects Ubuntu (found ${ID:-unknown})"
-mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo)
-cpus=$(nproc)
-[ "$mem_gb" -ge 8 ] || fail "COS Lite needs at least 8 GB RAM in the VM (found ${mem_gb} GB); 10 GB or more is better"
-[ "$cpus" -ge 4 ] || echo "warning: ${cpus} CPUs; 4 or more recommended"
-VM_IP=$(hostname -I | awk '{print $1}')
-# The load balancer needs its OWN free address in the VM's network. Never the VM's address: Kubernetes networking
-# then takes over that address and drops everything that is not a Service port, including SSH (multipass shell).
-if [ -z "${LB_IP:-}" ]; then
-  LB_IP=$(python3 -c 'import ipaddress,subprocess,sys
+EXISTING=""
+if have juju && juju controllers --format=json 2>/dev/null | python3 -c 'import json,sys
+sys.exit(0 if json.load(sys.stdin).get("controllers") else 1)' 2>/dev/null; then
+  EXISTING=$(juju switch 2>/dev/null | cut -d: -f1)
+fi
+if [ "$MODE" = charm ]; then
+  [ -n "$EXISTING" ] || fail "--charm-only needs an existing Juju controller (juju controllers shows none)"
+  CONTROLLER=$EXISTING
+elif [ -n "$EXISTING" ] && [ "$EXISTING" != "$CONTROLLER" ]; then
+  read -rp "Juju controller '$EXISTING' found. Use it and install only the connector (and COS if missing)? [Y/n] " use
+  case "${use:-y}" in y|Y|yes) MODE=existing; CONTROLLER=$EXISTING;; esac
+fi
+echo "Mode: $MODE   controller: $CONTROLLER   connector model: $SMO_MODEL"
+
+if [ "$MODE" = lab ]; then
+  . /etc/os-release
+  [ "${ID:-}" = ubuntu ] || fail "the lab install expects Ubuntu (found ${ID:-unknown}); use --charm-only on other systems"
+  mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo)
+  cpus=$(nproc)
+  [ "$mem_gb" -ge 8 ] || fail "COS Lite needs at least 8 GB RAM in the VM (found ${mem_gb} GB); 10 GB or more is better"
+  [ "$cpus" -ge 4 ] || echo "warning: ${cpus} CPUs; 4 or more recommended"
+  # The load balancer needs its OWN free address in the VM's network. Never the VM's address: Kubernetes networking
+  # then takes over that address and drops everything that is not a Service port, including SSH (multipass shell).
+  if [ -z "${LB_IP:-}" ]; then
+    LB_IP=$(python3 -c 'import ipaddress,subprocess,sys
 c=subprocess.run(["ip","-4","-o","addr","show","scope","global"],capture_output=True,text=True).stdout.split()
 n=ipaddress.ip_interface(c[c.index("inet")+1]).network
 print(n.broadcast_address-6 if n.num_addresses>8 else sys.exit(1))') || fail "set LB_IP to a free address in the VM's network"
+  fi
+  [ "$LB_IP" != "$VM_IP" ] || fail "LB_IP must not be the VM's own address"
+  echo "Load balancer address: $LB_IP (VM: $VM_IP). Override with LB_IP=<free address> if it is in use."
 fi
-[ "$LB_IP" != "$VM_IP" ] || fail "LB_IP must not be the VM's own address"
-echo "Load balancer address: $LB_IP (VM: $VM_IP). Override with LB_IP=<free address> if it is in use."
 
 if [ -n "$NOTIFY_ONLY" ] && [ -z "${SMO_URL:-}" ]; then
-  SMO_URL=$(juju config kaldrivon-smo-observability-k8s smo-url 2>/dev/null || true)
+  SMO_URL=$(juju config -m "$CONTROLLER:$SMO_MODEL" "$APP" smo-url 2>/dev/null || true)
 fi
 if [ -z "${SMO_URL:-}" ]; then
   read -rp "Management system https address (e.g. https://192.168.1.50:8770): " SMO_URL
 fi
 case "$SMO_URL" in https://*) ;; *) fail "the address must start with https://";; esac
 SMO_SOURCE_ID=${SMO_SOURCE_ID:-smo}
-if ! juju show-secret smo-credentials >/dev/null 2>&1; then
+if [ -z "$NOTIFY_ONLY" ] && ! juju show-secret -m "$CONTROLLER:$SMO_MODEL" smo-credentials >/dev/null 2>&1; then
   read -rsp "Read-only API token for the management system (input hidden): " SMO_TOKEN; echo
   [ -n "$SMO_TOKEN" ] || fail "a token is needed"
 fi
 
 if [ -z "$NOTIFY_ONLY" ]; then
+if [ "$MODE" = lab ]; then
 # ------------------------------------------------------------------ 1. Canonical Kubernetes
 if ! have k8s; then
   say "Installing Canonical Kubernetes"
@@ -94,19 +135,36 @@ if ! juju controllers --format=json 2>/dev/null | grep -q "\"$CONTROLLER\""; the
   juju bootstrap "$CLOUD" "$CONTROLLER"
 fi
 
-# ------------------------------------------------------------------ 3. COS Lite
+fi   # end of lab-only steps (Kubernetes, Juju)
+
+# ------------------------------------------------------------------ 3. COS
+find_offer() {   # first offer URL on this controller for an interface, preferring names that contain $2
+  juju find-offers --interface "$1" --format json 2>/dev/null | python3 -c 'import json,sys
+d=json.load(sys.stdin) or {}; keys=sorted(d); pref=[k for k in keys if sys.argv[1] in k]
+print((pref or keys or [""])[0])' "$2"
+}
+juju switch "$CONTROLLER" >/dev/null
+if [ "$MODE" = lab ]; then
+  DEPLOY_COS=1
+elif [ -z "$(find_offer prometheus_scrape prometheus)" ] && [ "$MODE" = existing ]; then
+  read -rp "No COS offers found on '$CONTROLLER'. Deploy COS Lite into model '$COS_MODEL' (needs ~8 GB RAM)? [y/N] " dc
+  case "${dc:-n}" in y|Y|yes) DEPLOY_COS=1;; esac
+fi
+if [ -n "$DEPLOY_COS" ]; then
 say "Deploying COS Lite (10-20 minutes the first time)"
+JUJU_USER=$(juju whoami --format=json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("user") or "admin")')
 have terraform || sudo snap install terraform --classic
-juju models --format=json | grep -q '"short-name": *"cos"' || juju add-model cos
+juju models --format=json | grep -q "\"short-name\": *\"$COS_MODEL\"" || juju add-model "$COS_MODEL"
 mkdir -p "$HOME/cos"
 cat > "$HOME/cos/main.tf" <<'EOF'
 terraform {
   required_providers { juju = { source = "juju/juju" } }
 }
 variable "model" { type = string }
+variable "owner" { type = string }
 data "juju_model" "model" {
   name  = var.model
-  owner = "admin"                      # juju provider 2.x needs name and owner together
+  owner = var.owner                    # juju provider 2.x needs name and owner together
 }
 module "cos-lite" {
   source       = "git::https://github.com/canonical/observability-stack//terraform/cos-lite"
@@ -117,36 +175,41 @@ module "cos-lite" {
 EOF
 # terraform apply is idempotent: on a re-run it only adds what is missing
 (cd "$HOME/cos" && terraform init -input=false -upgrade >/dev/null && \
-  terraform apply -input=false -auto-approve -var="model=cos")
+  terraform apply -input=false -auto-approve -var="model=$COS_MODEL" -var="owner=$JUJU_USER")
 # Safety check: no Service may hold the VM's own address (that cuts off SSH to the VM).
-if sudo k8s kubectl get svc -A -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].ip}{" "}{end}' \
+if [ "$MODE" = lab ] && kc get svc -A -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].ip}{" "}{end}' \
      | tr ' ' '\n' | grep -qx "$VM_IP"; then
   fail "a LoadBalancer Service got the VM address $VM_IP; check: sudo k8s get load-balancer"
 fi
-say "Waiting for COS Lite to become active (watch progress in another shell: juju status -m cos --watch 5s)"
-if ! juju wait-for model cos --timeout 40m \
+say "Waiting for COS Lite to become active (watch progress in another shell: juju status -m $COS_MODEL --watch 5s)"
+if ! juju wait-for model "$COS_MODEL" --timeout 40m \
      --query='forEach(units, unit => unit.workload-status == "active")'; then
-  echo "warning: not every COS unit is active after 40 minutes; continuing. Check: juju status -m cos"
-  juju status -m cos || true
+  echo "warning: not every COS unit is active after 40 minutes; continuing. Check: juju status -m $COS_MODEL"
+  juju status -m "$COS_MODEL" || true
 fi
 # HTTPS for Grafana and the other COS web pages: Traefik gets its certificate from the COS lab CA ("ca"). The
 # module's internal_tls only covers traffic between the COS charms; the browser-facing side needs this relation.
-out=$(juju integrate -m cos traefik:certificates ca:certificates 2>&1) || case "$out" in
+out=$(juju integrate -m "$COS_MODEL" traefik:certificates ca:certificates 2>&1) || case "$out" in
   *"already exists"*) ;;
   *) echo "warning: HTTPS for COS not set up: $out";;
 esac
-juju run -m cos ca/0 get-ca-certificate --format=json 2>/dev/null | python3 -c 'import json,sys
+juju run -m "$COS_MODEL" ca/0 get-ca-certificate --format=json 2>/dev/null | python3 -c 'import json,sys
 d=json.load(sys.stdin); r=next(iter(d.values())).get("results",{})
 print(r.get("ca-certificate") or r.get("ca") or "")' > "$HOME/cos-lab-ca.pem" || true
 for offer in "prometheus:metrics-endpoint prometheus-scrape" "grafana:grafana-dashboard grafana-dashboards" \
              "loki:logging loki-logging"; do
   set -- $offer
-  juju offers -m cos --format=json 2>/dev/null | grep -q "\"$2\"" || juju offer "cos.$1" "$2"
+  juju offers -m "$COS_MODEL" --format=json 2>/dev/null | grep -q "\"$2\"" || juju offer "$COS_MODEL.$1" "$2"
 done
+fi   # end of COS deployment
+COS_PROMETHEUS_OFFER=${COS_PROMETHEUS_OFFER:-$(find_offer prometheus_scrape prometheus)}
+COS_GRAFANA_OFFER=${COS_GRAFANA_OFFER:-$(find_offer grafana_dashboard grafana)}
+COS_LOKI_OFFER=${COS_LOKI_OFFER:-$(find_offer loki_push_api loki)}
 
 # ------------------------------------------------------------------ 4. The connector
-juju models --format=json | grep -q '"short-name": *"smo"' || juju add-model smo
-juju switch "$CONTROLLER:admin/smo" >/dev/null
+juju switch "$CONTROLLER" >/dev/null
+juju models --format=json | grep -q "\"short-name\": *\"$SMO_MODEL\"" || juju add-model "$SMO_MODEL" ${SMO_CLOUD:+"$SMO_CLOUD"}
+juju switch "$CONTROLLER:$SMO_MODEL" >/dev/null
 if ! juju status --format=json | grep -q "\"$APP\""; then
   say "Deploying the connector from Charmhub ($CONNECTOR_CHANNEL)"
   juju deploy "$APP" --channel="$CONNECTOR_CHANNEL" --trust
@@ -162,12 +225,15 @@ SECRET_URI=$(juju secrets --format=json | python3 -c 'import json,sys
 d=json.load(sys.stdin); k=next(k for k,v in d.items() if v.get("label")=="smo-credentials" or v.get("name")=="smo-credentials")
 print(k if k.startswith("secret:") else "secret:"+k)')                 # juju config wants the secret: URI form
 juju config "$APP" smo-url="$SMO_URL" source-id="$SMO_SOURCE_ID" credentials-secret="$SECRET_URI"
-for rel in prometheus-scrape grafana-dashboards loki-logging; do
-  out=$(juju integrate "$APP" "admin/cos.$rel" 2>&1) || case "$out" in
+for offer in "$COS_PROMETHEUS_OFFER" "$COS_GRAFANA_OFFER" "$COS_LOKI_OFFER"; do
+  [ -n "$offer" ] || continue
+  out=$(juju integrate "$APP" "$offer" 2>&1) || case "$out" in
     *"already exists"*) ;;                                              # already integrated: fine
-    *) echo "warning: integrate with admin/cos.$rel failed: $out";;
+    *) echo "warning: integrate with $offer failed: $out";;
   esac
 done
+[ -n "$COS_PROMETHEUS_OFFER" ] || echo "note: no COS offers found; the connector runs, but nothing scrapes it yet.
+  Offer COS endpoints (prometheus_scrape, grafana_dashboard, loki_push_api) and run this script again."
 juju wait-for application "$APP" --timeout 15m --query='status=="active" || status=="blocked"'
 
 # ------------------------------------------------------------------ 5. Trust the system's certificate
@@ -204,9 +270,14 @@ if [ -z "$NOTIFICATIONS" ]; then
 fi
 case "$NOTIFICATIONS" in
 y|Y|yes)
-  juju switch "$CONTROLLER:admin/smo" >/dev/null
+  juju switch "$CONTROLLER:$SMO_MODEL" >/dev/null
   CB_PORT=30443
-  CB_URL="https://${VM_IP}:${CB_PORT}"
+  if [ -z "${CB_HOST:-}" ]; then
+    if [ "$MODE" = lab ] || { have k8s && sudo k8s status >/dev/null 2>&1; }; then CB_HOST=$VM_IP
+    else read -rp "Address of a cluster node the management system can reach (NodePort $CB_PORT): " CB_HOST; fi
+  fi
+  CB_URL="https://${CB_HOST}:${CB_PORT}"
+  kc version >/dev/null 2>&1 || fail "kubectl for the connector's cluster is needed for the NodePort Service"
 
   say "Token with SUBSCRIBE rights"
   read -rsp "MiniSMO token that may subscribe (Enter keeps the current token): " SUB_TOKEN; echo
@@ -224,7 +295,7 @@ y|Y|yes)
   esac
 
   say "Address the management system uses: $CB_URL"
-  sudo k8s kubectl -n smo apply -f - >/dev/null <<EOF
+  kc -n "$SMO_MODEL" apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Service
 metadata:
@@ -285,7 +356,7 @@ d=json.load(sys.stdin); print(next(iter(d.values())).get("results",{}).get("stre
   done
   printf '%s' "${subs:-}" | grep -q fault || {
     echo "  Subscriptions not active yet. Check: the CA import in MiniSMO, the token's SUBSCRIBE rights, and that"
-    echo "  Windows reaches $CB_URL (PowerShell: Test-NetConnection $VM_IP -Port $CB_PORT)."
+    echo "  the management system reaches $CB_URL (Windows: Test-NetConnection $CB_HOST -Port $CB_PORT)."
     echo "  The connector keeps retrying; details: juju ssh --container connector $APP/0 /charm/bin/pebble logs -n 50"; }
   ;;
 *) echo "Live notifications skipped (polling only). Later: bash install-lab.sh --notifications";;
@@ -297,7 +368,7 @@ sleep 20
 juju run "$APP/0" check-connectivity || true
 juju status "$APP"
 say "Grafana"
-juju run -m cos grafana/leader get-admin-password || true
+[ -n "$DEPLOY_COS" ] && { juju run -m "$COS_MODEL" grafana/leader get-admin-password || true; }
 if grep -q "BEGIN CERTIFICATE" "$HOME/cos-lab-ca.pem" 2>/dev/null; then
   echo
   echo "To open Grafana over HTTPS without a browser warning, trust the COS lab CA once on Windows (PowerShell):"

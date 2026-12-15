@@ -2,10 +2,30 @@
 
 | Path | Guide |
 |---|---|
-| Lab: one VM with Canonical Kubernetes, Juju, COS Lite and the charm | [LAB-QUICKSTART.md](LAB-QUICKSTART.md) |
+| Lab: one VM with Canonical Kubernetes, Juju, COS Lite and the charm | [LAB-QUICKSTART.md](LAB-QUICKSTART.md) (`deployment/lab/install-lab.sh`) |
+| Existing Juju controller and Kubernetes: only the charm | `bash deployment/lab/install-lab.sh --charm-only` (below) |
 | Juju reference (relations, secrets, actions, upgrade) | [JUJU-DEPLOYMENT.md](JUJU-DEPLOYMENT.md) |
 | Plain Kubernetes manifests | [CANONICAL-KUBERNETES.md](CANONICAL-KUBERNETES.md) |
 | Local process, no Kubernetes (development, quick checks) | below |
+
+## Only the charm, on an existing Juju and Kubernetes
+
+```bash
+bash deployment/lab/install-lab.sh --charm-only
+```
+
+Uses the current Juju controller (`juju switch` to choose another), creates the model `smo` if it is missing
+(`SMO_MODEL`, `SMO_CLOUD` to change), deploys the charm from Charmhub, stores the token as a Juju secret, sets
+`smo-url`, connects to COS through the offers the controller has (`prometheus_scrape`, `grafana_dashboard`,
+`loki_push_api`; or give `COS_PROMETHEUS_OFFER`, `COS_GRAFANA_OFFER`, `COS_LOKI_OFFER`), and asks you to confirm the
+management system's certificate. Nothing else on the cluster is installed or changed. Without any COS offers the
+connector still runs; run the script again once COS is offered.
+
+Without `--charm-only`, on a machine that already has a Juju controller, the script asks whether to use that
+controller, and then also offers to deploy COS Lite if no COS offers exist.
+
+Live notifications (`--notifications`) need a NodePort on the connector's cluster: `kubectl` must be configured for
+it, and `CB_HOST` (asked when not set) is a node address the management system can reach.
 
 ## Local process
 

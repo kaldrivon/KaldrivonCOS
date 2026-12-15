@@ -119,6 +119,9 @@ Then inside the VM:
 bash install-lab.sh
 ```
 
+(On a machine that already has Juju and Kubernetes, `bash install-lab.sh --charm-only` installs only the connector;
+see `INSTALLATION.md`.)
+
 It asks:
 
 1. **Management system https address:** `https://<WINDOWS_IP>:8770`
