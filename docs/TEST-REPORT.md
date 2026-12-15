@@ -106,6 +106,18 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-0241fc0-live
 | L42 | Change notification after the list read already applied it | PASS after connector fix | was counted as a second `alarm.changed`; now `late`. Notifications reach the receiver about 5 s after MiniSMO queues them, so a 30 s list read sometimes sees a change first |
 | — | Webhook with minimum severity MAJOR; slow or unreachable receiver | NOT EXECUTED | covered by MiniSMO's own N90 tests; the connector has no such webhook |
 
+## 2e. PM file notifications and PM streaming, MiniSMO 0.7.2 (0241fc0), 2026-12-15
+
+Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-pm-push-live.md`.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L43 | notifyFileReady subscription, file fetched on announcement | PASS | `via: notification`, no double processing, subscription deleted on shutdown |
+| L44 | Streaming connection request and WebSocket upgrade from MiniSMO | PASS | 201 + Location, `stream.connected`, info and data units decoded |
+| L45 | Stream values exported with their granularity | PASS | `granularity_seconds="300"` after the second period; names differ from the files (MiniSMO P15) |
+| L46 | Stream survives across periods | FAIL, then PASS after connector fix | server pings closed the stream after 40 s (MiniSMO does not answer pings, P17); without pings one connection carried both periods |
+| L47 | Stream after a connector restart | PASS with loss | MiniSMO reconnects two periods later; those two periods are lost (MiniSMO P16) |
+
 ## 3. Not executed in this environment
 
 | Area | Status | Reason |
