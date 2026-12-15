@@ -1,7 +1,7 @@
 """Normalized alarm: the connector's internal form, independent of the interface the alarm came from.
 
 Field names follow 3GPP AlarmRecord (TS 28.532) so the mapping from the Fault Supervision MnS is one-to-one; other
-adapters (VES fault domain, a future TMF642 adapter) map into the same model.
+adapters (TMF642, the VES fault domain) map into the same model.
 """
 from __future__ import annotations
 

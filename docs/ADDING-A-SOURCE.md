@@ -21,10 +21,15 @@ A vendor-specific model over a standard protocol is not supported by design.
 
 ## 2. Write a configuration
 
+Usually the address is enough: `url` fills in the standard locations (`/3GPPManagement`,
+`/tmf-api/resourceInventoryManagement/v4`, `/tmf-api/alarm/v4`) and drops those the system does not offer. Give a
+location explicitly only when the system publishes it elsewhere:
+
 ```yaml
 source:
   id: vendor-nms-east               # becomes the `source` label
-  mns_root: https://nms.example.net:9443/oss/3GPPManagement
+  url: https://nms.example.net:9443
+  mns_root: https://nms.example.net:9443/oss/3GPPManagement   # theirs is not at /3GPPManagement
   mns_version: v1700                # whatever their path uses
   paths:                            # only if their names differ from TS 28.532's
     fault: FaultSupervisionMnS
@@ -58,7 +63,7 @@ source:
     scope: "alarm.read inventory.read"
   ca_file: /etc/smo-observability/ca/vendor-ca.pem
 fault:
-  interface: tmf642-alarm-management
+  interface: tmf642-alarm-management   # or leave the default `auto`
 ```
 
 ## 4. Several systems at once
