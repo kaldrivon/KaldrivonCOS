@@ -23,6 +23,8 @@ jobs:
           pip install pytest pytest-asyncio "ops[testing]" cosl cryptography
       - name: Connector tests
         run: python -m pytest -q
+      - name: Charm entry point is executable (Juju runs it directly)
+        run: test -x charm/src/charm.py
       - name: Charm tests
         run: cd charm && python -m pytest tests/unit -q -p no:warnings
       - name: Dashboards are generated from source

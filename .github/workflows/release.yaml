@@ -60,6 +60,7 @@ jobs:
       - name: Pack the charm
         run: |
           cd charm
+          test -x src/charm.py || { echo "src/charm.py must be executable (git update-index --chmod=+x)"; exit 1; }
           sudo charmcraft pack --destructive-mode
           ls -l *.charm
 
