@@ -153,6 +153,24 @@ PM files: with 0.7.2 add `pm-allowed-file-hosts=<ADDRESS_IN_FILELOCATION>` when 
 another address than `<MINISMO_HOST>`; with 0.7.1 use `pm-rewrite-file-hosts` instead. After a MiniSMO upgrade that
 creates a new certificate, run the trust action again.
 
+### PM needs a measurement job in MiniSMO
+
+MiniSMO publishes PM as files (3GPP TS 32.435, listed by the file data reporting MnS) only for a **PerfMetricJob**
+(3GPP TS 28.550 / TS 28.622) that a consumer created, or for a manual export. Without one, the file list is empty
+and dashboard 04 stays at "No data". The connector never creates jobs (it does not change the system it watches);
+create one yourself with a MiniSMO token that may provision:
+
+```bash
+curl -sS --cacert smo-ca.pem -X PUT -H "Authorization: Bearer <PROVISIONING_TOKEN>" -H "Content-Type: application/json" \
+  "https://<MINISMO_HOST>:8770/3GPPManagement/ProvMnS/v1800/SubNetwork=DEMO/PerfMetricJob=cos-lab" \
+  -d '{"attributes":{"administrativeState":"UNLOCKED","jobId":"cos-lab","performanceMetrics":["*"],"granularityPeriod":300,"reportingCtrl":{"fileReportingPeriod":5}}}'
+```
+
+`SubNetwork=DEMO` covers the Demo Network NFs (use another DN to choose other NFs), `"*"` every measurement MiniSMO
+collects, 300 s values in one file every 5 minutes. Files appear after the first period; the connector reads them at
+its next PM interval (default 5 minutes). Remove the job with the same URL and `-X DELETE`.
+
+
 Open Grafana (URL from step 5) → Dashboards → folder for the `smo` model → "Kaldrivon SMO Observability / 01 …".
 
 ## 8. Optional: live alarm notifications

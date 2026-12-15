@@ -45,6 +45,13 @@ fingerprint confirmation. Steps already done are skipped on a second run.
 | Dashboards | Grafana > Dashboards > smo folder | 01..20 present, data in 01, 02, 06, 19, 20 |
 | Logs | Grafana Explore Loki: `{juju_application="kaldrivon-smo-observability-k8s"} \| json` | `source.resolved`, `alarm.*` events |
 | Alerts | raise a CRITICAL alarm in MiniSMO, wait 2 minutes | `SmoCriticalAlarmsActive` firing in Alertmanager |
+| PM | after creating a PerfMetricJob in MiniSMO (see `LAB-QUICKSTART.md`), wait 10 minutes | dashboard 04 shows measurements; `smo_pm_series` > 0 |
+
+First lab run (Windows, 2026-12-15): Kubernetes, Juju, COS Lite and the connector (Charmhub revision 5) came up;
+alarms reached dashboards 01 and 02 and Loki. Found and fixed on the way: Kubernetes track with no stable release,
+Juju Terraform provider needing the model owner, load balancer on the VM's own address (cut off SSH), token file in
+`/tmp` (invisible to the juju snap), secret URI prefix, `charm.py` not executable, table-format queries in bar gauges
+and the pie chart. PM stayed empty because MiniSMO lists files only for a PerfMetricJob (row above).
 
 ## 23.4 Profile 3: the connector alone (run live in this project)
 
