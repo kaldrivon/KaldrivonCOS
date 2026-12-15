@@ -110,6 +110,11 @@ EOF
 # terraform apply is idempotent: on a re-run it only adds what is missing
 (cd "$HOME/cos" && terraform init -input=false -upgrade >/dev/null && \
   terraform apply -input=false -auto-approve -var="model=cos")
+# Safety check: no Service may hold the VM's own address (that cuts off SSH to the VM).
+if sudo k8s kubectl get svc -A -o jsonpath='{range .items[*]}{.status.loadBalancer.ingress[*].ip}{" "}{end}' \
+     | tr ' ' '\n' | grep -qx "$VM_IP"; then
+  fail "a LoadBalancer Service got the VM address $VM_IP; check: sudo k8s get load-balancer"
+fi
 say "Waiting for COS Lite to become active (watch progress in another shell: juju status -m cos --watch 5s)"
 if ! juju wait-for model cos --timeout 40m \
      --query='forEach(units, unit => unit.workload-status == "active")'; then
