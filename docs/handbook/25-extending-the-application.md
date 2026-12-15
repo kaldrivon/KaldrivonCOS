@@ -167,7 +167,8 @@ alarms once a system offers them. Each one is an adapter or an exporter with the
 ## 25.7 Exercises
 
 1. Point the connector at a system with only TMF639. What does `check` report, and which loops run?
-2. Add a metric `smo_inventory_elements` (gauge, label `source`) set after each inventory read. Regenerate the
+2. Add a gauge that counts managed elements per source (name it by the rules in 25.3), set after each inventory
+   read. Regenerate the
    catalog, add a stat panel to dashboard 06, run the checks.
 3. Write the mapping table (step 1) for TS 28.532 heartbeat notifications.
 
