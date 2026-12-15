@@ -326,7 +326,16 @@ print(r.get("ca-certificate") or r.get("ca") or "")' > "$HOME/smo-lab-ca.pem"
     CAOPT=(--cacert "$HOME/smo-ca.pem"); [ -s "$HOME/smo-ca.pem" ] || CAOPT=()
     TARGET=$(juju run "$APP/leader" show-stream-target --format=json | python3 -c 'import json,sys
 d=json.load(sys.stdin); print(next(iter(d.values())).get("results",{}).get("stream-target",""))')
-    for job in files stream; do
+    JOBS="files stream"
+    # MiniSMO builds from 2026-12-15 make a default file job for the Demo Network (demo-default); a second one
+    # would only produce the same files twice
+    dcode=$(curl -sS -o /dev/null -w '%{http_code}' "${CAOPT[@]}" -H "Authorization: Bearer $OP_TOKEN" \
+      "$SMO_URL/3GPPManagement/ProvMnS/v1800/$JOB_DN/PerfMetricJob=demo-default" || true)
+    if [ "$dcode" = 200 ]; then
+      echo "  PerfMetricJob=demo-default under $JOB_DN already makes PM files: cos-files is not needed"
+      JOBS="stream"
+    fi
+    for job in $JOBS; do
       if [ "$job" = files ]; then rc='{"fileReportingPeriod":5}'; else rc="{\"streamTarget\":\"$TARGET\"}"; fi
       code=$(curl -sS -o /tmp/job.out -w '%{http_code}' "${CAOPT[@]}" -X PUT \
         -H "Authorization: Bearer $OP_TOKEN" -H "Content-Type: application/json" \
@@ -338,11 +347,19 @@ d=json.load(sys.stdin); print(next(iter(d.values())).get("results",{}).get("stre
     unset OP_TOKEN; rm -f /tmp/job.out
   fi
 
+  CB_FP=$(openssl s_client -connect "${CB_HOST}:${CB_PORT}" -servername "$CB_HOST" </dev/null 2>/dev/null \
+    | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2)
   echo
-  echo "One step on Windows (MiniSMO must trust the connector's lab certificate):"
-  echo "  1. In PowerShell:  multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem \$HOME\\Downloads\\"
-  echo "  2. In MiniSMO:     FCAPS > NF Security > Certificates > IMPORT CA..., trusted for notification receivers"
-  read -rp "Press Enter when the CA is imported in MiniSMO... " _
+  echo "One step on Windows (MiniSMO must trust the connector's lab certificate), either:"
+  echo "  A. Import the lab CA (keeps working when the certificate is renewed):"
+  echo "     1. In PowerShell:  multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem \$HOME\\Downloads\\"
+  echo "     2. In MiniSMO:     FCAPS > NF Security > Certificates > IMPORT CA..., trusted for notification receivers"
+  echo "  B. Or, with a MiniSMO build that has it: INTEGRATION > Northbound > API & Webhooks,"
+  echo "     Receivers waiting for your confirmation, ${CB_HOST}:${CB_PORT}: check the fingerprint, then TRUST..."
+  echo "     It is listed once MiniSMO first tries to send (the next alarm change or 5-minute PM period)."
+  echo "     Fingerprint: ${CB_FP:-(could not be read; run: openssl s_client -connect ${CB_HOST}:${CB_PORT})}"
+  echo "     (confirm again after the certificate is renewed)"
+  read -rp "Press Enter when MiniSMO trusts the connector... " _
   say "Waiting for the connector's subscriptions (up to 10 minutes)"
   for _i in $(seq 1 60); do
     subs=$(juju ssh --container connector "$APP/0" /charm/bin/pebble logs -n 2000 2>/dev/null \

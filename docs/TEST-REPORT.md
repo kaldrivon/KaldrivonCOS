@@ -114,9 +114,9 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-pm-push-live
 |---|---|---|---|
 | L43 | notifyFileReady subscription, file fetched on announcement | PASS | `via: notification`, no double processing, subscription deleted on shutdown |
 | L44 | Streaming connection request and WebSocket upgrade from MiniSMO | PASS | 201 + Location, `stream.connected`, info and data units decoded |
-| L45 | Stream values exported with their granularity | PASS | `granularity_seconds="300"` after the second period; names differ from the files (MiniSMO P15) |
-| L46 | Stream survives across periods | FAIL, then PASS after connector fix | server pings closed the stream after 40 s (MiniSMO does not answer pings, P17); without pings one connection carried both periods |
-| L47 | Stream after a connector restart | PASS with loss | MiniSMO reconnects two periods later; those two periods are lost (MiniSMO P16) |
+| L45 | Stream values exported with their granularity | PASS | `granularity_seconds="300"` after the second period; names differed from the files (MiniSMO P15, fixed in 5dfe896, L55) |
+| L46 | Stream survives across periods | FAIL, then PASS after connector fix | server pings closed the stream after 40 s (MiniSMO did not answer pings, P17, fixed in 5dfe896, L57); without pings one connection carried both periods |
+| L47 | Stream after a connector restart | PASS with loss | MiniSMO reconnects two periods later; those two periods are lost (MiniSMO P16, fixed in 5dfe896, L56) |
 
 ## 2f. Lab on a Windows laptop (Multipass, Canonical Kubernetes, Juju, COS Lite), charm revision 8, 2026-12-15
 
@@ -130,8 +130,22 @@ Evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md` (run 
 | L51 | Notification step: lab CA, NodePort, subscriptions, PM jobs | PASS | alarm notifications and notifyFileReady on; jobs HTTP 201 |
 | L52 | PM from MiniSMO PerfMetricJob files on dashboard 04 | PASS | 265 series, newest period 3 min |
 | L53 | Geographic dashboard base map | FAIL, fixed in dashboards | default basemap needs an API key; OpenStreetMap now |
-| L54 | Stream values in the lab | PENDING | first values two periods after the job; check `smo_stream_units_total` |
+| L54 | Stream values in the lab | PASS on MiniSMO's side | MiniSMO job status: 17:25 period sent on a connection after the connector restart; the connector's counters to be read with `show-collection-statistics` (revision 10) |
 | — | `install-lab.sh --charm-only`; HA with two units | NOT EXECUTED | |
+
+## 2g. MiniSMO 0.7.2 at 5dfe896: stream fixes and receivers trusted on first use, 2026-12-15
+
+Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live.md`.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L55 | Stream names equal file names (MiniSMO P15) | PASS | same 9 series from files and stream, e.g. `RX_POWER.latest` on `transceiver=0` |
+| L56 | Stream after a connector restart (P16) | PASS | next period on a new connection, none lost |
+| L57 | Stream with consumer pings every 20 s (P17) | PASS | one connection across periods; the connector still keeps pings off by default |
+| L58 | Untrusted connector certificate held for confirmation (N93) | PASS | nothing sent; listed with subject, names, issuer, expiry, SHA-256 fingerprint |
+| L59 | TRUST with the right fingerprint releases what was held | PASS | refused without confirmation or with another fingerprint; held file announcement and stream delivered |
+| L60 | Leaf certificate trusted on first use on Python 3.12 | PASS | partial-chain flag needed and set; host name still checked |
+| L61 | Default Demo Network job `demo-default` (N91) | PASS in the user's lab | MiniSMO lists it with cos-files; the install script now skips cos-files when it exists |
 
 ## 3. Not executed in this environment
 

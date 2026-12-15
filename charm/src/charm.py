@@ -434,7 +434,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         if self._need_workload(event):
             event.set_results({"result": self._metrics_lines((
                 "smo_interface_up", "smo_collection_failures_total", "smo_notifications_received_total",
-                "smo_pm_files_total", "smo_pm_series", "smo_alarms_active{", "smo_leader"))})
+                "smo_pm_files_total", "smo_pm_series", "smo_stream_connections", "smo_stream_units_total",
+                "smo_alarms_active{", "smo_leader"))})
 
     def _act_show_subscription_status(self, event: ops.ActionEvent) -> None:
         if self._need_workload(event):

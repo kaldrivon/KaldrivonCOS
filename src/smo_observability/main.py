@@ -126,8 +126,11 @@ def _stream_target(path: str) -> int:
         print(json.dumps({"error": "streaming.enabled is false"}))
         return 1
     from .runtime import Runtime
-    rt = Runtime(s)
-    target = rt.stream_target()
+    try:
+        target = Runtime(s).stream_target()
+    except ValueError as e:                             # e.g. the stream secret file is missing
+        print(json.dumps({"error": str(e)}))
+        return 1
     print(json.dumps({"streamTarget": target, "examplePerfMetricJob": {"attributes": {
         "administrativeState": "UNLOCKED", "jobId": "cos-stream", "performanceMetrics": ["*"],
         "granularityPeriod": 300, "reportingCtrl": {"streamTarget": target}}}}, indent=2))

@@ -223,7 +223,7 @@ actions:
   validate-config:
     description: Validate the rendered connector configuration.
   show-collection-statistics:
-    description: Show collection, notification and PM counters.
+    description: Show collection, notification, PM file and PM stream counters.
   show-subscription-status:
     description: Show the connector's own subscription state.
   show-stream-target:

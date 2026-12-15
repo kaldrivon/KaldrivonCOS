@@ -275,7 +275,7 @@ class Runtime:
             if len(v) >= 16:
                 return v
         if s.path_token_file:
-            raise ValueError(f"streaming.path_token_file {f} is empty or shorter than 16 characters")
+            raise ValueError(f"streaming.path_token_file {f} is missing, empty or shorter than 16 characters")
         f.parent.mkdir(parents=True, exist_ok=True)
         v = secrets.token_urlsafe(32)
         f.write_text(v + "\n", encoding="utf-8")

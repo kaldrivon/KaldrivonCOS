@@ -208,15 +208,23 @@ bash install-lab.sh --notifications
 ```
 
 It asks for a MiniSMO token that may subscribe (SUBSCRIBE rights; Enter keeps the current one) and, optionally, an
-OPERATE token to create the two PM jobs (5-minute files and a stream to the connector; the connector never creates
-jobs itself). It sets up a lab certificate for the connector, the address `https://<VM_IP>:30443` that MiniSMO uses,
-and turns on alarm notifications, notifyFileReady and PM streaming. One step is yours, on Windows:
+OPERATE token to create the PM jobs (5-minute files and a stream to the connector; the connector never creates
+jobs itself). If MiniSMO already has its Demo Network job `demo-default`, the script creates only the stream job. It sets up a lab certificate for the connector, the address `https://<VM_IP>:30443` that MiniSMO uses,
+and turns on alarm notifications, notifyFileReady and PM streaming. One step is yours: MiniSMO must trust the
+connector. Do one of these:
 
-```powershell
-multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem $HOME\Downloads\
-```
+- **Import the lab CA** (keeps working when the connector's certificate is renewed). In PowerShell:
 
-then in MiniSMO: **FCAPS > NF Security > Certificates > IMPORT CA...**, trusted for *notification receivers*.
+  ```powershell
+  multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem $HOME\Downloads\
+  ```
+
+  then in MiniSMO: **FCAPS > NF Security > Certificates > IMPORT CA...**, trusted for *notification receivers*.
+- **Or confirm the connector in MiniSMO**, on a MiniSMO build that has it: **INTEGRATION > Northbound > API & Webhooks**,
+  *Receivers waiting for your confirmation*, the line `<VM_IP>:30443`. It appears once MiniSMO first tries to send (the
+  next alarm change or 5-minute period). Compare the fingerprint with the one the script printed, then **TRUST...**.
+  Confirm again after the certificate is renewed.
+
 Press Enter in the script; it waits until the subscriptions are active and says what is missing if they are not.
 If MiniSMO cannot reach the VM: `Test-NetConnection <VM_IP> -Port 30443` in PowerShell.
 

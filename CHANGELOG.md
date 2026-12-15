@@ -26,13 +26,16 @@ First version.
   finds; without the flag the script offers to reuse an existing controller and installs only what is missing. Not
   tested yet: `--charm-only` and the reuse of an existing controller have not been run on a real cluster.
 - `install-lab.sh` optional last step (or `--notifications`): lab CA, NodePort 30443, subscriptions and PM
-  streaming on, optional PM jobs with an OPERATE token.
+  streaming on, optional PM jobs with an OPERATE token. It creates only the stream job when the management system
+  already has its Demo Network file job (`demo-default`), and shows the connector certificate's fingerprint for
+  management systems that let you confirm a receiver on first use, as an alternative to importing the lab CA.
 - `deployment/lab/install-lab.sh`: single-VM lab install (Canonical Kubernetes, Juju, COS Lite, connector).
 - PM files fetched as soon as they are announced: optional own notifyFileReady subscription (`pm_files.subscribe`,
   charm `pm-subscribe`).
 - PM streaming (TS 28.532 streaming data reporting, consumer side): GPB performance data units over a WebSocket,
   for a PerfMetricJob whose `streamTarget` the operator points at the connector (`streaming.enabled`, charm
-  `pm-streaming`, action `show-stream-target`, CLI `stream-target`).
+  `pm-streaming`, action `show-stream-target`, CLI `stream-target`). `show-collection-statistics` also shows the stream
+  counters; `stream-target` reports a missing stream secret file as an error message.
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
 - Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily
   counts rounded; PM series count no longer coloured as an error; inventory table without Juju topology columns.

@@ -203,3 +203,11 @@ def test_granularity_learnt_across_connections():
 def test_servers_do_not_ping_stream_producers():
     from smo_observability.main import NO_WS_PING
     assert NO_WS_PING == {"ws_ping_interval": None, "ws_ping_timeout": None}
+
+
+def test_missing_stream_secret_file_is_an_error_message(runtime_factory, tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="missing, empty or shorter"):
+        runtime_factory(fault={"callback_base_url": "https://c.test"},
+                        streaming={"enabled": True, "path_token_file": str(tmp_path / "nope.secret")},
+                        state_dir=str(tmp_path))

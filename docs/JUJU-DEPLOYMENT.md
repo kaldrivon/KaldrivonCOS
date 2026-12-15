@@ -101,6 +101,17 @@ curl -X PUT -H "Authorization: Bearer <OPERATE_TOKEN>" -H "Content-Type: applica
   -d '{"attributes":{"administrativeState":"UNLOCKED","jobId":"cos-stream","performanceMetrics":["*"],"granularityPeriod":300,"reportingCtrl":{"streamTarget":"<stream-target>"}}}'
 ```
 
+MiniSMO builds from 2026-12-15 already make a file job for the Demo Network, `SubNetwork=DEMO/PerfMetricJob=demo-default`;
+with it, `cos-files` is not needed (it would make the same files twice). Leave `objectInstances` out of a job: in
+TS 28.622 it lists the exact objects to measure, so `["SubNetwork=DEMO"]` measures nothing. To limit a job to part of the
+network use `rootObjectInstances`.
+
+The management system must trust the connector's certificate before it sends notifications or streams. Either import the
+CA that issued it as a trust anchor for notification receivers, or, where the management system offers it, confirm the
+connector's certificate on first use by its SHA-256 fingerprint (MiniSMO: *INTEGRATION > Northbound > API & Webhooks*,
+*Receivers waiting for your confirmation*). A certificate confirmed that way must be confirmed again after it is renewed;
+an imported CA keeps working.
+
 The stream target contains a random path segment and is the only credential of the stream (TS 28.532 streaming has
 none): treat it like a password. The first values of a stream appear after two periods, because the connector learns
 the granularity from the distance between two period end times.
