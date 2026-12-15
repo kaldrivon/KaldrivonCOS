@@ -67,7 +67,9 @@ process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / no
 ## Certificates
 Discovery status `tls_error`: the producer's certificate is not signed by `ca_file`, or the host in the URL is not in
 its SANs. After a producer changes its certificate (for example MiniSMO 0.7.1 → 0.7.2) the connector must be given
-the new one. `SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
+the new one: under Juju run `juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate`, compare
+the fingerprint with the producer's, and run it again with `fingerprint=<value>`; standalone, use
+`smo-observability fetch-certificate --url <https address>` and save its `pem` as `ca_file`. `SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
 host in `mns_root` must be in its SANs. Check with
 `openssl s_client -connect <host>:<port> -CAfile <ca> -verify_hostname <host> </dev/null | grep Verify`.
 

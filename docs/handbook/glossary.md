@@ -1,0 +1,50 @@
+# Glossary
+
+- **A1** — O-RAN interface between the Non-RT RIC and Near-RT RIC for policies. The connector never touches A1 policies.
+- **Action (Juju)** — an operator command run on a unit (`juju run`).
+- **Alarm list rebuilt** — TS 28.532 notification telling consumers to re-read the whole alarm list.
+- **AlarmRecord** — TS 28.532 representation of one alarm; the connector's internal `Alarm` follows its field names.
+- **Application (Juju)** — a deployed charm with its configuration.
+- **asyncio** — Python's event-loop concurrency library (ch. 5).
+- **Bearer token** — RFC 6750 credential sent as `Authorization: Bearer ...`.
+- **Capability** — the connector's per-interface status from discovery.
+- **Cardinality** — number of distinct label combinations of a metric; must stay bounded.
+- **Channel** — Charmhub/snap release stream `track/risk` (e.g. `latest/edge`).
+- **Charm** — Juju operations code for one application.
+- **Charmhub** — the store for charms.
+- **COS / COS Lite** — Canonical Observability Stack, scalable / single-node flavour.
+- **Correction (reconcile)** — a difference the list read found and applied.
+- **CRUSH** — Ceph's placement algorithm.
+- **DN** — Distinguished Name of a managed object (TS 32.300), e.g. `SubNetwork=Lab,ManagedElement=DU-1`.
+- **Event (connector)** — structured JSON line such as `alarm.new`, sent to Loki.
+- **Fault Supervision MnS** — 3GPP management service for alarms (TS 28.532).
+- **Fingerprint** — SHA-256 hash of a certificate, compared out of band before trusting it.
+- **GuardedClient** — the connector's only HTTP client; GET plus its own subscription operations.
+- **Idempotent** — doing it twice has the same effect as once.
+- **Juju topology** — labels COS adds: model, application, unit.
+- **Late (notification)** — arrived after the list read had already applied it.
+- **Lease** — Kubernetes coordination object used for leader election.
+- **Layer (Pebble)** — YAML declaring services and checks.
+- **ManagedElement** — 3GPP NRM class for a network element; bounds the `nf` label.
+- **MnS / MnSRoot** — Management Service / its base URL (TS 32.158).
+- **Model (Juju)** — a workspace; a namespace on Kubernetes.
+- **Multipass** — tool to run Ubuntu VMs on Linux, Windows, macOS.
+- **Normalized model** — the connector's internal, standard-independent data classes.
+- **Offer (Juju)** — an endpoint published for cross-model relations.
+- **OpenMetrics** — the standardized Prometheus exposition format.
+- **Pebble** — service manager in charmed workload containers.
+- **Pinning (certificate)** — trusting one specific certificate rather than a CA.
+- **ProvMnS** — 3GPP Provisioning management service (TS 28.532); read-only use here.
+- **PromQL / LogQL** — query languages of Prometheus / Loki.
+- **Reconcile** — make actual state match desired or reported state; used for alarms and in the charm.
+- **Relation (Juju)** — a connection between two application endpoints.
+- **Rock** — Ubuntu-based OCI image built with rockcraft.
+- **SBOM** — software bill of materials (CycloneDX here).
+- **Secret (Juju)** — managed credential, granted to applications.
+- **Snap** — Canonical's application package format.
+- **Source** — one management system the connector reads; the `source` label.
+- **Sunbeam** — the basis of Canonical OpenStack.
+- **TMF639 / TMF642 / TMF675** — TM Forum Resource Inventory / Alarm Management / Geographic Location APIs.
+- **TS 32.435** — 3GPP XML format for PM measurement files.
+- **Unit (Juju)** — one instance (pod) of an application.
+- **VES** — ONAP Virtual Event Streaming, JSON events over HTTPS.

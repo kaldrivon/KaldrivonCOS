@@ -20,6 +20,7 @@ python3 dashboards/build_dashboards.py && python3 dashboards/check_queries.py
 python3 charm/sync_assets.py --check
 python3 tools/gen_metrics_catalog.py --check
 python3 tools/check_docs.py
+python3 tools/build_handbook.py                     # handbook HTML + PDF (needs pandoc, wkhtmltopdf)
 ```
 
 Commits: imperative subject line; one logical change per commit.

@@ -1,6 +1,6 @@
 # Implementation progress
 
-Updated: 2026-12-13 (session 3). Legend: DONE · PARTIAL · TODO · BLOCKED (reason).
+Updated: 2026-12-15 (session 4). Legend: DONE · PARTIAL · TODO · BLOCKED (reason).
 
 | Phase | Item | Status | Notes |
 |---|---|---|---|
@@ -17,16 +17,17 @@ Updated: 2026-12-13 (session 3). Legend: DONE · PARTIAL · TODO · BLOCKED (rea
 | 5 | OTLP pipeline | TODO | roadmap 0.2 |
 | 6 | Dashboards 01, 02, 03, 04, 06, 08, 15, 19, 20, 21 (optional); alert rules | DONE | not rendered in a real Grafana yet |
 | 6 | Dashboards 07, 09, 10, 13, 14, 16, 18 | BLOCKED | no standardized source in MiniSMO 0.7.1 (see DASHBOARDS.md) |
-| 7 | Rock, Dockerfile, Kubernetes manifests | DONE (written) | image build NOT EXECUTED (no LXD/Docker in dev environment) |
-| 8 | Juju charm, COS relations, secrets, TLS, actions | DONE (written + state tests) | charmcraft pack / deploy NOT EXECUTED |
+| 7 | Rock, Dockerfile, Kubernetes manifests | DONE | rock built and published by the release workflow; `docker build` not run |
+| 8 | Juju charm, COS relations, secrets, TLS, actions | DONE | packed and published on Charmhub (latest/edge, revision 4); deploy with COS NOT EXECUTED (needs the lab) |
+| 8 | Simple install: `smo-url` with standard-location discovery, `fault.interface: auto`, `trust-producer-certificate`, `install-lab.sh`, Windows lab guide | DONE | resolution and certificate fetch live-tested against MiniSMO; script not yet run end to end |
 | 9 | Intent reports | DONE | fixtures only |
 | 9 | O2ims direct adapter, MDA, R1, A1 | TODO | roadmap 0.3 / GAP-04, GAP-06 |
 | 10 | Lease active-standby, pod leader label, graceful shutdown | DONE | Lease tested against a fake API; not on a real cluster |
-| 11 | Live interoperability with MiniSMO 0.7.2 (unreleased branch) | DONE | L20–L31; 3 new MiniSMO findings (P11–P13) |
+| 11 | Live interoperability with MiniSMO 0.7.2 (unreleased branch) | DONE | L20–L42 across commits 0ea55eb, e1246f8, 0241fc0; P1-P14: implemented ones verified, P11 withdrawn |
 | 4 | ProvMnS SubNetwork enumeration, TMF639 coordinates, dashboard 08 | DONE | live-tested on 0.7.2 |
 | 11 | Live interoperability with MiniSMO 0.7.1 | PARTIAL | backend + lab NETCONF NF; Demo Network NFs BLOCKED (not reachable) |
 | 12 | Docs, demo script, test report | DONE | |
-| 12 | Engineering handbook | PARTIAL | see DOCUMENTATION_PROGRESS.md |
+| 12 | Engineering handbook | DRAFT 1 COMPLETE | 26 chapters, walkthroughs, quick reference, glossary, HTML and PDF build; lab outputs to add (DOCUMENTATION_PROGRESS.md) |
 
-Outstanding dependencies: a VM or machine with LXD/Docker (image build), Juju + Canonical K8s + COS (deployment,
-dashboards, Loki labels), reachable MiniSMO Demo Network, `promtool`.
+Outstanding dependencies: the lab machine (Juju + Canonical K8s + COS: deployment, dashboards rendered, Loki labels,
+HA on a cluster, `install-lab.sh` end to end), reachable MiniSMO Demo Network, `promtool`.

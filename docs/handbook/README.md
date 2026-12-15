@@ -9,38 +9,42 @@ telecom engineers who know OSS, FCAPS and SMO well and are new to Python service
 observability tooling. It describes the code as it is; where something is planned rather than built, the text says
 so.
 
-Status: **in progress**. Chapters are written in the order the code needs them. Progress and the plan are in
-[`DOCUMENTATION_PROGRESS.md`](../../DOCUMENTATION_PROGRESS.md). The HTML and PDF editions are built from these
-Markdown files once all chapters exist.
+Status: **draft 1, all chapters written**. Chapters 1, 4-7, 12, 13, 15-17, 19, 21, 22 and 25 are based on the code
+and on live tests against MiniSMO. Chapters 8-11, 14, 23 and 24 give commands and expected results for the lab;
+real output from a running cluster is still to be added (marked "not yet captured" where it applies). Chapters 2,
+18 and 20 are conceptual and cite Canonical's documentation. Progress: [`DOCUMENTATION_PROGRESS.md`](../../DOCUMENTATION_PROGRESS.md).
 
-| # | Chapter | Status |
-|---|---|---|
-| 1 | [The complete solution from the beginning](01-the-complete-solution.md) | draft 1 |
-| 2 | Understanding Canonical and its technology portfolio | planned |
-| 3 | Linux fundamentals required for this project | planned |
-| 4 | Python programming from the beginning | planned |
-| 5 | [Asynchronous Python and concurrent applications](05-async-python-and-concurrency.md) | draft 1 |
-| 6 | [Understanding APIs and telecom standards](06-apis-and-telecom-standards.md) | draft 1 |
-| 7 | [The connector's internal software architecture](07-internal-architecture.md) | draft 1 |
-| 8 | Containers and OCI images | planned |
-| 9 | Kubernetes from the beginning | planned |
-| 10 | Canonical Kubernetes | planned |
-| 11 | Juju from zero | planned |
-| 12 | Developing a Juju charm | planned |
-| 13 | Understanding Pebble | planned |
-| 14 | Canonical Observability Stack | planned |
-| 15 | Prometheus and OpenMetrics | planned |
-| 16 | Grafana dashboard engineering | planned |
-| 17 | Loki, events and logs | planned |
-| 18 | Ceph and distributed storage | planned |
-| 19 | [High availability and redundancy](19-high-availability.md) | draft 1 |
-| 20 | Canonical OpenStack and Sunbeam | planned |
-| 21 | Security and identity | planned |
-| 22 | Testing and software delivery | planned |
-| 23 | Complete laboratory installation | planned |
-| 24 | Day-two operations and troubleshooting | planned |
-| 25 | Extending the application independently | planned |
-| 26 | Customer architecture and technical interviews | planned |
-| — | End-to-end walkthroughs 1–8 | planned |
-| — | Quick reference documents (14) | planned |
-| — | Glossary | planned |
+Editions: Markdown (this folder), single-file HTML and PDF built with `python tools/build_handbook.py`
+(output in `docs/handbook/dist/`).
+
+| # | Chapter |
+|---|---|
+| 1 | [The complete solution from the beginning](01-the-complete-solution.md) |
+| 2 | [Understanding Canonical and its technology portfolio](02-canonical-portfolio.md) |
+| 3 | [Linux fundamentals required for this project](03-linux-fundamentals.md) |
+| 4 | [Python programming from the beginning](04-python-from-the-beginning.md) |
+| 5 | [Asynchronous Python and concurrent applications](05-async-python-and-concurrency.md) |
+| 6 | [Understanding APIs and telecom standards](06-apis-and-telecom-standards.md) |
+| 7 | [The connector's internal software architecture](07-internal-architecture.md) |
+| 8 | [Containers and OCI images](08-containers-and-oci-images.md) |
+| 9 | [Kubernetes from the beginning](09-kubernetes-from-the-beginning.md) |
+| 10 | [Canonical Kubernetes](10-canonical-kubernetes.md) |
+| 11 | [Juju from zero](11-juju-from-zero.md) |
+| 12 | [Developing a Juju charm](12-developing-a-juju-charm.md) |
+| 13 | [Understanding Pebble](13-pebble.md) |
+| 14 | [Canonical Observability Stack](14-cos.md) |
+| 15 | [Prometheus and OpenMetrics](15-prometheus-and-openmetrics.md) |
+| 16 | [Grafana dashboard engineering](16-grafana-dashboard-engineering.md) |
+| 17 | [Loki, events and logs](17-loki-events-and-logs.md) |
+| 18 | [Ceph and distributed storage](18-ceph-and-distributed-storage.md) |
+| 19 | [High availability and redundancy](19-high-availability.md) |
+| 20 | [Canonical OpenStack and Sunbeam](20-openstack-and-sunbeam.md) |
+| 21 | [Security and identity](21-security-and-identity.md) |
+| 22 | [Testing and software delivery](22-testing-and-delivery.md) |
+| 23 | [Complete laboratory installation](23-laboratory-installation.md) |
+| 24 | [Day-two operations and troubleshooting](24-day-two-operations.md) |
+| 25 | [Extending the application independently](25-extending-the-application.md) |
+| 26 | [Customer architecture and technical interviews](26-customer-architecture-and-interviews.md) |
+| — | [End-to-end walkthroughs W1-W8](walkthroughs.md) |
+| — | [Quick reference Q1-Q14](quick-reference.md) |
+| — | [Glossary](glossary.md) |

@@ -18,6 +18,8 @@ First version.
   ones the system does not offer; `fault.interface: auto` (now the default) picks the 3GPP Fault MnS, else TMF642.
 - Charm actions `trust-producer-certificate` (show, then confirm by fingerprint) and `forget-producer-certificate`;
   CLI `smo-observability fetch-certificate`.
+- Handbook draft 1: 26 chapters, walkthroughs, quick reference, glossary; single-file HTML and PDF editions
+  (`tools/build_handbook.py`). Windows laptop lab guide.
 - `deployment/lab/install-lab.sh`: single-VM lab install (Canonical Kubernetes, Juju, COS Lite, connector).
 - A change notification that a list read already applied counts as `late` instead of a second change event.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.

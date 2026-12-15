@@ -110,8 +110,9 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-0241fc0-live
 
 | Area | Status | Reason |
 |---|---|---|
-| OCI image build (`rockcraft pack`, `docker build`) | NOT EXECUTED | no LXD / Docker daemon in the workspace |
-| `charmcraft pack`, Juju deploy, relations with COS | NOT EXECUTED | no Juju controller or Kubernetes |
+| OCI image build | rock: EXECUTED in the release workflow (GitHub Actions, Ubuntu 24.04, `--destructive-mode`), published as Charmhub resource `connector-image`; `docker build`: NOT EXECUTED | no Docker daemon in the workspace |
+| `charmcraft pack` and Charmhub upload/release | EXECUTED in the release workflow (charm revision 4 on latest/edge, 2026-12-15) | |
+| Juju deploy, relations with COS, `install-lab.sh` | NOT EXECUTED | no Juju controller or Kubernetes; waiting for the lab machine |
 | Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | NOT EXECUTED | no COS; downloading Prometheus binaries was not allowed in this session. Dashboard queries were cross-checked against exported metric names only |
 | Multi-replica failover on Kubernetes | NOT EXECUTED | Lease logic tested against a fake API server only |
 | Ceph-backed state, OpenStack/Sunbeam scenarios | NOT EXECUTED | not available |
