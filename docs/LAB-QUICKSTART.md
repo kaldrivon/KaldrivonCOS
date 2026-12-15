@@ -1,5 +1,7 @@
 # Lab quick start: one Ubuntu VM on a Linux Mint laptop
 
+On a Windows laptop, follow `LAB-QUICKSTART-WINDOWS.md` instead.
+
 Goal: Canonical Kubernetes + Juju + COS Lite + the connector in **one VM**, watching a MiniSMO that runs outside
 Kubernetes (on the Mint host, on Windows, or anywhere the VM can reach).
 
