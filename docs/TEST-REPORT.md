@@ -118,6 +118,21 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-pm-push-live
 | L46 | Stream survives across periods | FAIL, then PASS after connector fix | server pings closed the stream after 40 s (MiniSMO does not answer pings, P17); without pings one connection carried both periods |
 | L47 | Stream after a connector restart | PASS with loss | MiniSMO reconnects two periods later; those two periods are lost (MiniSMO P16) |
 
+## 2f. Lab on a Windows laptop (Multipass, Canonical Kubernetes, Juju, COS Lite), charm revision 8, 2026-12-15
+
+Evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md` (run by the user).
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L48 | `install-lab.sh` full install from a fresh VM | PASS after 7 fixes | fixes listed in handbook chapter 23 |
+| L49 | Charm from Charmhub related to COS (metrics, dashboards, logs) | PASS | dashboards 01-04, 06, 08 with data; Loki alarm events |
+| L50 | Grafana over HTTPS with the COS lab CA trusted on Windows | PASS | no browser warning |
+| L51 | Notification step: lab CA, NodePort, subscriptions, PM jobs | PASS | alarm notifications and notifyFileReady on; jobs HTTP 201 |
+| L52 | PM from MiniSMO PerfMetricJob files on dashboard 04 | PASS | 265 series, newest period 3 min |
+| L53 | Geographic dashboard base map | FAIL, fixed in dashboards | default basemap needs an API key; OpenStreetMap now |
+| L54 | Stream values in the lab | PENDING | first values two periods after the job; check `smo_stream_units_total` |
+| — | `install-lab.sh --charm-only`; HA with two units | NOT EXECUTED | |
+
 ## 3. Not executed in this environment
 
 | Area | Status | Reason |

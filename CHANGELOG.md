@@ -33,6 +33,8 @@ First version.
   for a PerfMetricJob whose `streamTarget` the operator points at the connector (`streaming.enabled`, charm
   `pm-streaming`, action `show-stream-target`, CLI `stream-target`).
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
+- Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily
+  counts rounded; PM series count no longer coloured as an error; inventory table without Juju topology columns.
 - A change notification that a list read already applied counts as `late` instead of a second change event.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.
 - Hashes in `requirements.lock`, CycloneDX SBOM, both checked in CI.

@@ -177,7 +177,7 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(smo_alarm_events_total{source=~\"$source\",event=\"new\",reason!=\"initial_sync\"}[1h]))",
+          "expr": "round(sum(increase(smo_alarm_events_total{source=~\"$source\",event=\"new\",reason!=\"initial_sync\"}[1h])))",
           "legendFormat": "",
           "range": true,
           "datasource": {
@@ -234,7 +234,7 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(smo_alarm_reconcile_corrections_total{source=~\"$source\"}[24h]))",
+          "expr": "round(sum(increase(smo_alarm_reconcile_corrections_total{source=~\"$source\"}[24h])))",
           "legendFormat": "",
           "range": true,
           "datasource": {

@@ -153,8 +153,8 @@
           "mouseWheelZoom": true
         },
         "basemap": {
-          "type": "default",
-          "name": "Basemap"
+          "type": "osm-standard",
+          "name": "OpenStreetMap"
         },
         "layers": [
           {
@@ -377,7 +377,14 @@
             "excludeByName": {
               "Time": true,
               "Value": true,
-              "__name__": true
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "juju_application": true,
+              "juju_charm": true,
+              "juju_model": true,
+              "juju_model_uuid": true,
+              "juju_unit": true
             }
           }
         }

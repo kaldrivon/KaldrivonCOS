@@ -223,10 +223,10 @@ def alarm_analysis() -> D:
     d.panel("stat", "Mean time to acknowledge (24 h)", [q('sum(increase(smo_alarm_time_to_acknowledge_seconds_sum{source=~"$source"}[24h])) / '
                                                            'sum(increase(smo_alarm_time_to_acknowledge_seconds_count{source=~"$source"}[24h]))')],
             w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}})
-    d.panel("stat", "New alarms (1 h)", [q('sum(increase(smo_alarm_events_total{source=~"$source",event="new",reason!="initial_sync"}[1h]))')],
+    d.panel("stat", "New alarms (1 h)", [q('round(sum(increase(smo_alarm_events_total{source=~"$source",event="new",reason!="initial_sync"}[1h])))')],
             w=6, h=5, thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 50}, {"color": "red", "value": 200}],
             description="Storm indicator. 50 / 200 per hour are example thresholds.", options={"colorMode": "background"})
-    d.panel("stat", "Reconciliation corrections (24 h)", [q('sum(increase(smo_alarm_reconcile_corrections_total{source=~"$source"}[24h]))')],
+    d.panel("stat", "Reconciliation corrections (24 h)", [q('round(sum(increase(smo_alarm_reconcile_corrections_total{source=~"$source"}[24h])))')],
             w=6, h=5, description="Differences between the notified state and the alarm list. Non-zero with "
             "subscriptions on means notifications were missed or late.")
     d.panel("timeseries", "Time to clear: p50 / p90", [
@@ -255,6 +255,7 @@ def ran_perf() -> D:
           DS_VARS + [SOURCE, NF, meas, obj])
     freshness_panel(d, "Newest PM period", "smo_pm_period_end_timestamp_seconds", w=8)
     d.panel("stat", "PM series", [q('sum(smo_pm_series{source=~"$source"})')], w=8, h=4,
+            thresholds=[{"color": "blue", "value": None}],
             description="Series exported now (bounded by max_pm_series).")
     d.panel("stat", "Suspect values", [q('sum(smo_pm_suspect_values{source=~"$source",nf=~"$nf"})')], w=8, h=4,
             thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}],
@@ -314,7 +315,7 @@ def geography() -> D:
         w=24, h=14, transformations=geo_tf,
         thresholds=[{"color": "green", "value": None}, {"color": "#FF780A", "value": 1}, {"color": "#C4162A", "value": 3}],
         options={"view": {"id": "fit", "lat": 0, "lon": 0, "zoom": 2}, "controls": {"showZoom": True, "mouseWheelZoom": True},
-                 "basemap": {"type": "default", "name": "Basemap"},
+                 "basemap": {"type": "osm-standard", "name": "OpenStreetMap"},
                  "layers": [{"type": "markers", "name": "NFs", "location": {"mode": "coords", "latitude": "latitude",
                                                                             "longitude": "longitude"},
                              "config": {"showLegend": True, "style": {
@@ -330,7 +331,9 @@ def geography() -> D:
             thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}],
             description="Not placed on the map: the producer gives no point for them.")
     d.panel("table", "Not on the map", [inst('smo_managed_element_info{source=~"$source"} unless on(nf) smo_managed_element_location')],
-            w=24, h=7, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "Value": True, "__name__": True}}}])
+            w=24, h=7, transformations=[{"id": "organize", "options": {"excludeByName": {
+                "Time": True, "Value": True, "__name__": True, "instance": True, "job": True, "juju_application": True,
+                "juju_charm": True, "juju_model": True, "juju_model_uuid": True, "juju_unit": True}}}])
     return d
 
 

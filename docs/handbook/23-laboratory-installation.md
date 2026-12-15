@@ -53,6 +53,11 @@ Juju Terraform provider needing the model owner, load balancer on the VM's own a
 `/tmp` (invisible to the juju snap), secret URI prefix, `charm.py` not executable, table-format queries in bar gauges
 and the pie chart. PM stayed empty because MiniSMO lists files only for a PerfMetricJob (row above).
 
+Second run (revision 8, same day): HTTPS for Grafana with the COS lab CA trusted on Windows, the notification step
+(lab CA imported in MiniSMO, alarm and file-ready subscriptions active, PM jobs created with an OPERATE token) and
+PM on dashboard 04 (265 series) all worked; the geographic dashboard's default base map needed an API key and now
+uses OpenStreetMap. Evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md`.
+
 ## 23.4 Profile 3: the connector alone (run live in this project)
 
 ```bash
