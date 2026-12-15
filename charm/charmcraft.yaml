@@ -21,6 +21,15 @@ parts:
     plugin: charm
     source: .
     build-packages: [git]
+    # Packages with compiled parts install from PyPI wheels. Building them from source pulls in a Rust/maturin
+    # build chain that breaks whenever an upstream build tool changes (release run of 2026-12-15).
+    charm-binary-python-packages:
+      - cryptography
+      - cffi
+      - pydantic
+      - pydantic-core
+      - PyYAML
+      - rpds-py
 
 assumes:
   - k8s-api
