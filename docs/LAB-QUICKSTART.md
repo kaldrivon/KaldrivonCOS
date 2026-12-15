@@ -59,8 +59,9 @@ sudo snap install k8s --classic --channel=<N>-classic/stable
 sudo k8s bootstrap
 sudo k8s status --wait-ready
 sudo k8s enable local-storage
-sudo k8s set load-balancer.cidrs=<VM_IP>/32 load-balancer.l2-mode=true      # (verify) one address: the VM's
+sudo k8s set load-balancer.cidrs=<LB_IP>/32 load-balancer.l2-mode=true      # a FREE address in the VM's network, never the VM's own
 sudo k8s enable load-balancer
+# Using the VM's own address makes Kubernetes networking take over that address: SSH to the VM stops working.
 sudo k8s kubectl get nodes                          # expect: one node, Ready
 ```
 

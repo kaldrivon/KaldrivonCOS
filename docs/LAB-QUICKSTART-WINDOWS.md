@@ -149,7 +149,8 @@ juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate finge
 ## 8. Open Grafana from Windows
 
 At the end the script prints the Grafana URL and admin password (again any time:
-`juju run -m cos grafana/leader get-admin-password`). The URL uses `<VM_IP>`, which the Windows browser can open
+`juju run -m cos grafana/leader get-admin-password`). The URL uses the load balancer address the script printed (`Load balancer address: ...`), which the Windows
+browser can open
 directly. Dashboards > folder of the `smo` model > "Kaldrivon SMO Observability".
 
 Check the connector at any time (inside the VM):
@@ -169,8 +170,8 @@ multipass start cos-lab      # wait about 5 minutes for Kubernetes and COS to co
 **After a Windows restart the Hyper-V Default Switch may give out new addresses.** Then, inside the VM:
 
 ```bash
-ip -4 addr show eth0                                              # new <VM_IP>
-sudo k8s set load-balancer.cidrs=<VM_IP>/32                         # Grafana and other services move with it
+ip -4 addr show eth0                                              # new <VM_IP> and network
+sudo k8s set load-balancer.cidrs=<FREE_IP>/32                       # a free address in that network, not <VM_IP>
 juju config kaldrivon-smo-observability-k8s smo-url=https://<NEW_WINDOWS_IP>:8770
 ```
 
@@ -197,6 +198,7 @@ Remove-NetFirewallRule -DisplayName "MiniSMO northbound (lab)"
 |---|---|
 | `multipass launch` fails | virtualization enabled in BIOS; Hyper-V turned on (Pro) or VirtualBox chosen (Home) |
 | Script stops at COS Lite | RAM: `free -g` in the VM; give the VM more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
+| `multipass shell` times out after COS is deployed | the load balancer was given the VM's own address (older script). From PowerShell, right after `multipass restart cos-lab`: `multipass exec cos-lab -- sudo k8s disable load-balancer`, then set `load-balancer.cidrs=<free address>/32` and enable it again |
 | `could not read the certificate` | step 5: firewall, listener address, `nc -zv` test |
 | Status `certificate not trusted` | step 7 |
 | Status `degraded: … unauthorized` | the token lacks read rights in MiniSMO |

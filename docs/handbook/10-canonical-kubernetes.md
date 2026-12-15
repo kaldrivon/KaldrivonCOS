@@ -31,13 +31,15 @@ Pin the track (`1.35-classic/stable`, for example) so a Kubernetes minor upgrade
 
 ```bash
 sudo k8s enable local-storage                                     # PersistentVolumes on the node's disk
-sudo k8s set load-balancer.cidrs=<VM_IP>/32 load-balancer.l2-mode=true
-sudo k8s enable load-balancer                                     # Services of type LoadBalancer get <VM_IP>
+sudo k8s set load-balancer.cidrs=<LB_IP>/32 load-balancer.l2-mode=true
+sudo k8s enable load-balancer                                     # Services of type LoadBalancer get <LB_IP>
 ```
 
 Network and DNS are on by default. COS needs storage (Prometheus and Loki keep data on disk) and its Traefik needs a
-LoadBalancer address. A `/32` with only the VM's own address is enough for one VM; on a real network give a small
-free range. In L2 mode the node answers ARP for that address, so other machines on the same network reach it.
+LoadBalancer address. Give it a **free** address (or small range) in the node's network, never the node's own
+address: in the first lab run, using the VM's own address made Kubernetes networking take over that address, and SSH
+to the VM (port 22, not a Service port) stopped answering. In L2 mode the node answers ARP for the load balancer
+address, so other machines on the same network reach it.
 
 ## 10.4 Connecting Juju
 

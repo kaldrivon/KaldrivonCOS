@@ -13,7 +13,7 @@
 # breaks. Lab use only: single node, edge channel of the connector.
 #
 # Environment overrides (optional):
-#   SMO_URL, SMO_SOURCE_ID, K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
+#   SMO_URL, SMO_SOURCE_ID, LB_IP (free address for the load balancer), K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
 set -euo pipefail
 
 APP=kaldrivon-smo-observability-k8s
@@ -35,6 +35,16 @@ cpus=$(nproc)
 [ "$mem_gb" -ge 8 ] || fail "COS Lite needs at least 8 GB RAM in the VM (found ${mem_gb} GB); 10 GB or more is better"
 [ "$cpus" -ge 4 ] || echo "warning: ${cpus} CPUs; 4 or more recommended"
 VM_IP=$(hostname -I | awk '{print $1}')
+# The load balancer needs its OWN free address in the VM's network. Never the VM's address: Kubernetes networking
+# then takes over that address and drops everything that is not a Service port, including SSH (multipass shell).
+if [ -z "${LB_IP:-}" ]; then
+  LB_IP=$(python3 -c 'import ipaddress,subprocess,sys
+c=subprocess.run(["ip","-4","-o","addr","show","scope","global"],capture_output=True,text=True).stdout.split()
+n=ipaddress.ip_interface(c[c.index("inet")+1]).network
+print(n.broadcast_address-6 if n.num_addresses>8 else sys.exit(1))') || fail "set LB_IP to a free address in the VM's network"
+fi
+[ "$LB_IP" != "$VM_IP" ] || fail "LB_IP must not be the VM's own address"
+echo "Load balancer address: $LB_IP (VM: $VM_IP). Override with LB_IP=<free address> if it is in use."
 
 if [ -z "${SMO_URL:-}" ]; then
   read -rp "Management system https address (e.g. https://192.168.1.50:8770): " SMO_URL
@@ -62,7 +72,7 @@ if ! sudo k8s status >/dev/null 2>&1; then
 fi
 sudo k8s status --wait-ready --timeout 10m
 sudo k8s enable local-storage
-sudo k8s set load-balancer.cidrs="${VM_IP}/32" load-balancer.l2-mode=true
+sudo k8s set load-balancer.cidrs="${LB_IP}/32" load-balancer.l2-mode=true
 sudo k8s enable load-balancer
 
 # ------------------------------------------------------------------ 2. Juju
