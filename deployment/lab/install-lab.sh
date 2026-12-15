@@ -129,6 +129,15 @@ if ! juju wait-for model cos --timeout 40m \
   echo "warning: not every COS unit is active after 40 minutes; continuing. Check: juju status -m cos"
   juju status -m cos || true
 fi
+# HTTPS for Grafana and the other COS web pages: Traefik gets its certificate from the COS lab CA ("ca"). The
+# module's internal_tls only covers traffic between the COS charms; the browser-facing side needs this relation.
+out=$(juju integrate -m cos traefik:certificates ca:certificates 2>&1) || case "$out" in
+  *"already exists"*) ;;
+  *) echo "warning: HTTPS for COS not set up: $out";;
+esac
+juju run -m cos ca/0 get-ca-certificate --format=json 2>/dev/null | python3 -c 'import json,sys
+d=json.load(sys.stdin); r=next(iter(d.values())).get("results",{})
+print(r.get("ca-certificate") or r.get("ca") or "")' > "$HOME/cos-lab-ca.pem" || true
 for offer in "prometheus:metrics-endpoint prometheus-scrape" "grafana:grafana-dashboard grafana-dashboards" \
              "loki:logging loki-logging"; do
   set -- $offer
@@ -289,5 +298,12 @@ juju run "$APP/0" check-connectivity || true
 juju status "$APP"
 say "Grafana"
 juju run -m cos grafana/leader get-admin-password || true
+if grep -q "BEGIN CERTIFICATE" "$HOME/cos-lab-ca.pem" 2>/dev/null; then
+  echo
+  echo "To open Grafana over HTTPS without a browser warning, trust the COS lab CA once on Windows (PowerShell):"
+  echo "  multipass transfer cos-lab:/home/ubuntu/cos-lab-ca.pem \$HOME\\Downloads\\"
+  echo "  Import-Certificate -FilePath \$HOME\\Downloads\\cos-lab-ca.pem -CertStoreLocation Cert:\\CurrentUser\\Root"
+  echo "Then use the https:// address above. Remove it later in certmgr.msc (Trusted Root, issued by the lab CA)."
+fi
 echo
 echo "Done. Dashboards: Grafana > Dashboards > 'Kaldrivon SMO Observability'."
