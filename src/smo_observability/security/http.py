@@ -38,6 +38,10 @@ def ssl_context(src: SourceConfig) -> ssl.SSLContext:
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = True                 # never switched off
     ctx.verify_mode = ssl.CERT_REQUIRED
+    if src.ca_file and hasattr(ssl, "VERIFY_X509_PARTIAL_CHAIN"):
+        # A certificate the operator put in ca_file is a trust anchor even when it is not a root CA, so a pinned
+        # server certificate (trust-producer-certificate) verifies. Chain, validity and host name are still checked.
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     if src.client_cert_file:
         ctx.load_cert_chain(str(src.client_cert_file), str(src.client_key_file))
     return ctx

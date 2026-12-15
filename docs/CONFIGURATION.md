@@ -9,6 +9,7 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | Key | Default | Meaning |
 |---|---|---|
 | `id` [source-id] | required | Short name, becomes the `source` label |
+| `url` [smo-url] | — | The system's https address, e.g. `https://smo:8770`. Fills in `mns_root` (`/3GPPManagement`), `tmf639_base` (`/tmf-api/resourceInventoryManagement/v4`) and `tmf642_base` (`/tmf-api/alarm/v4`) where they are not given. At start-up each filled-in location is asked once (read-only); the ones that answer "not offered" (404/405/501) are dropped |
 | `mns_root` [mns-root] | — | 3GPP MnSRoot, https only, e.g. `https://smo:8770/3GPPManagement` |
 | `mns_version` [mns-version] | `v1800` | MnS version path segment the producer uses |
 | `paths.fault` [fault-mns-name] | `FaultSupervisionMnS` | Fault MnS resource name |
@@ -23,12 +24,13 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | `oauth2.client_secret_file` | — | File with the client secret (charm: secret key `client-secret`) |
 | `oauth2.scope` [oauth2-scope] | — | Space-separated scopes |
 | `oauth2.auth_method` [oauth2-auth-method] | `client_secret_basic` | or `client_secret_post` (RFC 6749 2.3.1) |
-| `ca_file` [trusted-ca] | system CAs | CA that signs the producer's certificate. Verification cannot be disabled |
+| `ca_file` [trusted-ca] | system CAs | CA or pinned server certificate that the producer's certificate must chain to. Verification (chain, validity, host name) cannot be disabled. Under Juju, the `trust-producer-certificate` action fills this in |
 | `client_cert_file`, `client_key_file` | — | Mutual TLS toward the producer |
 | `timeout_s` | 10 | Per request |
 | `max_concurrency` | 4 | Parallel requests to the producer |
 
-At least one of `mns_root` / `tmf639_base` / `tmf642_base` is required. With `oauth2`, tokens are fetched with
+`url`, or at least one of `mns_root` / `tmf639_base` / `tmf642_base`, is required. Locations given explicitly are
+never dropped. With `oauth2`, tokens are fetched with
 the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_in`, and refreshed once after a 401.
 
 ## Adapters
@@ -36,7 +38,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | Key | Default | Meaning |
 |---|---|---|
 | `fault.enabled` | true | |
-| `fault.interface` [fault-interface] | `3gpp-fault-mns` | Alarm source standard: `3gpp-fault-mns` or `tmf642-alarm-management` |
+| `fault.interface` [fault-interface] | `auto` | Alarm source standard: `auto` (the 3GPP Fault MnS when the system offers it, else TMF642; decided at start-up), `3gpp-fault-mns` or `tmf642-alarm-management` |
 | `fault.poll_interval_s` [fault-poll-interval] | 60 | Full alarm-list reconciliation |
 | `fault.subscribe` [fault-subscribe] | false | Own subscription (opt-in): TS 28.532 `/subscriptions` or TMF642 `/hub` |
 | `fault.callback_base_url` [callback-base-url] | — | How the producer reaches `:8443` |

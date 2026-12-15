@@ -109,4 +109,59 @@ def test_tmf642_interface_needs_base(tmp_path):
     st = testing.State(containers={container(tmp_path)}, config={"mns-root": "https://smo/3GPPManagement",
                                                                  "fault-interface": "tmf642-alarm-management"})
     out = ctx().run(ctx().on.config_changed(), st)
-    assert out.unit_status == ops.BlockedStatus("fault-interface tmf642-alarm-management needs tmf642-base")
+    assert out.unit_status == ops.BlockedStatus("fault-interface tmf642-alarm-management needs smo-url or tmf642-base")
+
+
+def test_smo_url_alone_is_enough(tmp_path):
+    s = secret()
+    con = container(tmp_path)
+    st = testing.State(leader=True, containers={con}, secrets={s},
+                       config={"smo-url": "https://smo.example:8770", "credentials-secret": s.id})
+    c = ctx()
+    c.run(c.on.pebble_ready(con), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["source"]["url"] == "https://smo.example:8770" and cfg["fault"]["interface"] == "auto"
+    from smo_observability.configuration.settings import Settings
+    s2 = Settings.model_validate(cfg)
+    assert str(s2.source.mns_root) == "https://smo.example:8770/3GPPManagement"
+
+
+FETCHED = {"to_trust": {"subject": "commonName=smo", "issuer": "commonName=smo", "kind": "self-signed server certificate",
+                        "not_after": "Dec 12 21:01:47 2031 GMT", "sha256_fingerprint": "AB:CD:EF"},
+           "pem": "-----BEGIN CERTIFICATE-----\nPINNED\n-----END CERTIFICATE-----\n", "host_name_matches": True}
+
+
+def trust_state(tmp_path, s):
+    import json
+    con = testing.Container("connector", can_connect=True,
+                            mounts={"etc": testing.Mount(location="/etc/smo-observability", source=tmp_path)},
+                            execs={testing.Exec(["smo-observability", "--version"], stdout="0.1.0\n"),
+                                   testing.Exec(["smo-observability", "fetch-certificate", "--url",
+                                                 "https://smo.example:8770"], stdout=json.dumps(FETCHED))})
+    return con, testing.State(leader=True, containers={con}, secrets={s},
+                              relations={testing.PeerRelation("smo-peers")},
+                              config={"smo-url": "https://smo.example:8770", "credentials-secret": s.id})
+
+
+def test_trust_action_shows_then_trusts(tmp_path):
+    s = secret()
+    con, st = trust_state(tmp_path, s)
+    c = ctx()
+    c.run(c.on.action("trust-producer-certificate"), st)
+    assert c.action_results["sha256-fingerprint"] == "AB:CD:EF" and "next-step" in c.action_results
+    assert not (tmp_path / "trusted-ca.pem").exists()                 # showing trusts nothing
+    out = c.run(c.on.action("trust-producer-certificate", params={"fingerprint": "abcdef"}), st)
+    assert "PINNED" in (tmp_path / "trusted-ca.pem").read_text()
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["source"]["ca_file"].endswith("trusted-ca.pem")
+    assert "PINNED" in out.get_relation(next(iter(st.relations)).id).local_app_data["producer-certificate"]
+
+
+def test_trust_action_refuses_wrong_fingerprint(tmp_path):
+    s = secret()
+    con, st = trust_state(tmp_path, s)
+    c = ctx()
+    import pytest
+    with pytest.raises(testing.ActionFailed):
+        c.run(c.on.action("trust-producer-certificate", params={"fingerprint": "00:11"}), st)
+    assert not (tmp_path / "trusted-ca.pem").exists()

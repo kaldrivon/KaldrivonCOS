@@ -18,7 +18,7 @@
 | Spec | Component | Module |
 |---|---|---|
 | A | Standards-based interface adapters | `adapters/threegpp/{fault,provisioning,filedata,intent}.py`, `adapters/tmforum/tmf639.py`, `adapters/ves/receiver.py` |
-| B | Capability discovery | `discovery/capabilities.py` |
+| B | Capability discovery; start-up resolution of `source.url` and `fault.interface: auto` | `discovery/capabilities.py`, `discovery/resolve.py` |
 | C | Subscription manager | `runtime.py` (`_subscription_loop`, orphan cleanup with `state_dir`) |
 | D | Polling and reconciliation | `runtime.py` loops, `reconciliation/alarm_store.py` |
 | E | Standardized event processing | `server/app.py` (TS 28.532 notifications, VES) |
@@ -28,7 +28,8 @@
 | I | Structured events | `events/sink.py` |
 | J | Grafana dashboards | `dashboards/build_dashboards.py` |
 | K | Alert rules | `alert-rules/smo-observability.rules` |
-| L | Juju charm | `charm/` |
+| L | Juju charm (incl. certificate bootstrap action, `security/fetchcert.py` in the workload) | `charm/` |
+| — | Lab installer | `deployment/lab/install-lab.sh` |
 | M | Kubernetes resources | `deployment/kubernetes/`, `containers/` |
 | N | Interoperability testing | `tests/`, `tests/mock_producer.py`, `tests/interoperability/evidence/` |
 | O | HA coordination | `coordination/lease.py` |

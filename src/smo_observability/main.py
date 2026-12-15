@@ -33,9 +33,15 @@ async def _run(path: str) -> int:
     from .runtime import Runtime
     from .server.app import build
 
+    from .discovery.resolve import resolve
+
     s = load(path)
     _logging(s.log_level)
+    res = await resolve(s)
+    s = res.settings
     rt = Runtime(s)
+    if s.source.derived or res.dropped:
+        rt.events.emit("source.resolved", source=s.source.id, **res.as_dict())
     elector = None
     if s.coordination.mode == "kubernetes-lease":
         from .coordination.lease import LeaseElector
@@ -80,12 +86,17 @@ async def _run(path: str) -> int:
 async def _check(path: str, discover_only: bool) -> int:
     from .runtime import Runtime
 
+    from .discovery.resolve import resolve
+
     s = load(path)
     _logging("WARNING")
+    res = await resolve(s)
+    s = res.settings
     rt = Runtime(s, events=_NullSink())
     try:
         caps = await rt.rediscover()
-        out = {"version": __version__, "source": s.source.id,
+        out = {"version": __version__, "source": s.source.id, "alarm_interface": res.fault_interface,
+               "not_offered_dropped": res.dropped,
                "interfaces": {k: {"status": c.status, "standard": c.standard, "detail": c.detail} for k, c in caps.items()}}
         if not discover_only:
             if rt.fault and rt.supported(rt.fault_if):
@@ -116,7 +127,18 @@ def cli(argv: list[str] | None = None) -> int:
                       ("validate", "validate the configuration file only")):
         sp = sub.add_parser(name, help=hlp)
         sp.add_argument("--config", "-c", required=True)
+    fc = sub.add_parser("fetch-certificate", help="show the certificate a server presents, for the operator to confirm "
+                                                   "its fingerprint before trusting it (reads only the certificate)")
+    fc.add_argument("--url", required=True)
     a = p.parse_args(argv)
+    if a.cmd == "fetch-certificate":
+        from .security.fetchcert import fetch
+        try:
+            print(json.dumps(fetch(a.url), indent=2))
+            return 0
+        except Exception as e:  # noqa: BLE001 - shown to the operator
+            print(json.dumps({"error": f"{type(e).__name__}: {e}"[:300]}))
+            return 1
     if a.cmd == "validate":
         load(a.config)
         print("configuration valid")

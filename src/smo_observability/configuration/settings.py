@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 import yaml
-from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
+from pydantic import BaseModel, Field, HttpUrl, PrivateAttr, field_validator, model_validator
 
 
 class Strict(BaseModel):
@@ -47,11 +47,22 @@ class OAuth2Config(Strict):
         return v
 
 
+# Where the standards place each interface below the system's address (TS 32.158 MnSRoot; TM Forum API paths).
+STANDARD_PATHS = {
+    "mns_root": "/3GPPManagement",
+    "tmf639_base": "/tmf-api/resourceInventoryManagement/v4",
+    "tmf642_base": "/tmf-api/alarm/v4",
+}
+
+
 class SourceConfig(Strict):
     """One standards-based management system (an SMO, OSS or NMS)."""
 
     id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$",
                     description="Short name used as the `source` label on every metric and event.")
+    url: Optional[HttpUrl] = Field(None, description="Address of the management system, e.g. https://smo:8770. "
+                                   "Fills in the standard locations of MnSRoot (/3GPPManagement), TMF639 and TMF642 "
+                                   "that are not given; the ones the system does not offer are dropped at start-up.")
     mns_root: Optional[HttpUrl] = Field(None, description="3GPP MnSRoot, e.g. https://smo:8443/3GPPManagement")
     mns_version: str = Field("v1800", pattern=r"^v[0-9]{3,4}$",
                              description="MnS version path segment (TS 32.158); the producer decides it.")
@@ -67,7 +78,9 @@ class SourceConfig(Strict):
     timeout_s: float = Field(10.0, gt=0, le=120)
     max_concurrency: int = Field(4, ge=1, le=64)
 
-    @field_validator("mns_root", "tmf639_base", "tmf642_base")
+    _derived: set = PrivateAttr(default_factory=set)
+
+    @field_validator("url", "mns_root", "tmf639_base", "tmf642_base")
     @classmethod
     def _https(cls, v):
         if v is not None and v.scheme != "https":
@@ -80,9 +93,20 @@ class SourceConfig(Strict):
             raise ValueError("client_cert_file and client_key_file are set together")
         if self.oauth2 and (self.token_file or self.token_env):
             raise ValueError("use either oauth2 or token_file / token_env, not both")
+        if self.url is not None:
+            base = str(self.url).rstrip("/")
+            for field, path in STANDARD_PATHS.items():
+                if getattr(self, field) is None:
+                    object.__setattr__(self, field, HttpUrl(base + path))
+                    self._derived.add(field)
         if not self.mns_root and not self.tmf639_base and not self.tmf642_base:
-            raise ValueError("give at least one of mns_root, tmf639_base or tmf642_base")
+            raise ValueError("give url, or at least one of mns_root, tmf639_base or tmf642_base")
         return self
+
+    @property
+    def derived(self) -> set:
+        """Fields filled in from `url` (not given explicitly)."""
+        return set(self._derived)
 
     def mns_base(self, kind: str) -> str:
         """{MnSRoot}/{MnS name}/{MnS version} for kind fault | provisioning | file_data_reporting."""
@@ -100,9 +124,10 @@ class SourceConfig(Strict):
 
 class FaultConfig(Strict):
     enabled: bool = True
-    interface: Literal["3gpp-fault-mns", "tmf642-alarm-management"] = Field(
-        "3gpp-fault-mns", description="Which standard to read alarms from: 3GPP TS 28.532 Fault Supervision MnS "
-                                      "(needs source.mns_root) or TM Forum TMF642 (needs source.tmf642_base).")
+    interface: Literal["auto", "3gpp-fault-mns", "tmf642-alarm-management"] = Field(
+        "auto", description="Which standard to read alarms from: 3GPP TS 28.532 Fault Supervision MnS "
+                            "(needs source.mns_root), TM Forum TMF642 (needs source.tmf642_base), or auto: the "
+                            "3GPP Fault MnS when the system offers it, else TMF642 (decided at start-up).")
     poll_interval_s: int = Field(60, ge=10, le=3600, description="Full alarm-list reconciliation period.")
     subscribe: bool = Field(False, description="Create the connector's own FaultMnS subscription (needs a token "
                                                "the producer allows to subscribe). Off by default.")
@@ -211,7 +236,17 @@ class Settings(Strict):
     def _fault_source(self):
         if self.fault.enabled and self.fault.interface == "tmf642-alarm-management" and not self.source.tmf642_base:
             raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
+        if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root:
+            raise ValueError("fault.interface 3gpp-fault-mns needs source.mns_root (or source.url)")
         return self
+
+    def fault_interface(self) -> str:
+        """The alarm interface in use. `auto` before start-up probing: 3GPP when MnSRoot is known, else TMF642."""
+        if self.fault.interface != "auto":
+            return self.fault.interface
+        if self.source.mns_root or not self.source.tmf642_base:
+            return "3gpp-fault-mns"          # without MnSRoot no alarm adapter runs at all
+        return "tmf642-alarm-management"
 
 
 def load(path: str | Path) -> Settings:

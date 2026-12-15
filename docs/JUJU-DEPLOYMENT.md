@@ -54,7 +54,24 @@ juju config kaldrivon-smo-observability-k8s credentials-secret=$SECRET
 OAuth 2.0 instead of a static token: put the client secret under the key `client-secret` and set
 `juju config kaldrivon-smo-observability-k8s oauth2-token-url=https://<IDP>/oauth2/token oauth2-client-id=<ID> oauth2-scope="<SCOPES>"`.
 
-TMF642 as the alarm source: `juju config kaldrivon-smo-observability-k8s tmf642-base=https://<HOST>/tmf-api/alarm/v4 fault-interface=tmf642-alarm-management`.
+The address: `juju config kaldrivon-smo-observability-k8s smo-url=https://<HOST>:<PORT>`. The connector finds
+the 3GPP and TM Forum interfaces at their standard locations and reads alarms from the 3GPP Fault MnS when the
+system offers it, else from TMF642 (`fault-interface=auto`). Set `mns-root`, `tmf639-base` or `tmf642-base` only
+when the system publishes an interface somewhere else, and `fault-interface` to force one alarm standard.
+
+## Trusting the system's certificate
+
+```bash
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
+# shows subject, validity and sha256-fingerprint; compare the fingerprint with the one the system shows
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+```
+
+The first run reads only the certificate (no request, no token) and trusts nothing. The second run reads it
+again and stores it only if the fingerprint matches. When the server sends its CA, the CA is stored (survives
+server certificate renewal); otherwise the server certificate itself is pinned and must be confirmed again after
+renewal. All connections keep full verification, including the host name. `forget-producer-certificate` removes
+it. A CA from your own PKI can still be given with `trusted-ca`.
 
 The charm writes the token to `/etc/smo-observability/secrets/token` (mode 0600, workload user) inside the
 workload container; it never appears in `juju config`, the rendered configuration or logs.
@@ -67,7 +84,8 @@ workload container; it never appears in `juju config`, the rendered configuratio
 
 `check-connectivity`, `discover-capabilities`, `show-enabled-interfaces`, `validate-config`,
 `show-collection-statistics`, `show-subscription-status`, `reconcile-alarms`, `show-standards-coverage`,
-`diagnostic-report`. Example: `juju run kaldrivon-smo-observability-k8s/0 diagnostic-report`.
+`diagnostic-report`, `trust-producer-certificate`, `forget-producer-certificate` (these two change only the
+connector's own trust store). Example: `juju run kaldrivon-smo-observability-k8s/0 diagnostic-report`.
 
 ## Status
 
@@ -78,6 +96,7 @@ workload container; it never appears in `juju config`, the rendered configuratio
 | maintenance | service starting |
 | active "N interface(s) available" | leader, collecting |
 | active "degraded: …" | some interfaces unreachable / unauthorized |
+| active "certificate not trusted: …" | TLS fails and no certificate is trusted yet: run `trust-producer-certificate` |
 | active "standby" | another unit is leader (`ha-mode=kubernetes-lease`) |
 
 ## Upgrade and rollback

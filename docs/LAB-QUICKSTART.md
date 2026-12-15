@@ -36,6 +36,19 @@ networking, then continue at step 3 inside it.
 
 Find the VM's address (you need it later): `multipass info cos-lab` on the laptop, field `IPv4`.
 
+## Fast path: one script (inside the VM)
+
+After step 2, everything else (steps 3-7) is one script. It asks for MiniSMO's address, a read-only API token,
+and to confirm MiniSMO's certificate fingerprint; steps already done are skipped if you run it again.
+
+```bash
+git clone https://github.com/kaldrivon/KaldrivonCOS.git      # or copy deployment/lab/install-lab.sh into the VM
+bash KaldrivonCOS/deployment/lab/install-lab.sh
+```
+
+The script follows the commands below; it was **not yet run end to end** on a real VM. If it stops, the step
+where it stopped is described below and can be finished by hand.
+
 ## 3. Canonical Kubernetes (inside the VM)
 
 ```bash
@@ -109,28 +122,30 @@ juju add-model smo
 juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
 SECRET=$(juju add-secret smo-credentials token=<MINISMO_READ_TOKEN>)   # prints the secret URI (secret:...)
 juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s \
-  source-id=minismo-lab \
-  mns-root=https://<MINISMO_HOST>:8770/3GPPManagement \
-  tmf639-base=https://<MINISMO_HOST>:8770/tmf-api/resourceInventoryManagement/v4 \
-  credentials-secret=$SECRET \
-  trusted-ca="$(cat minismo-northbound.crt)" \
-  pm-rewrite-file-hosts=<ADDRESS_MINISMO_PUTS_IN_FILELOCATION>
+juju config kaldrivon-smo-observability-k8s source-id=minismo-lab smo-url=https://<MINISMO_HOST>:8770 \
+  credentials-secret=$SECRET
 juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
 juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
 juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
-juju status --watch=5s                              # expect: active, "3 interface(s) available"
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
+```
+
+The last command shows MiniSMO's certificate and its SHA-256 fingerprint. Compare it with the fingerprint MiniSMO
+shows (0.7.2: under API access). If they are identical:
+
+```bash
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju status --watch=5s                              # expect: active, "N interface(s) available"
 juju run kaldrivon-smo-observability-k8s/0 check-connectivity
 ```
 
-`minismo-northbound.crt` is MiniSMO's northbound certificate (self-signed by default). Copy it from the MiniSMO
-machine: from 0.7.2 it is `certs/northbound.crt` in MiniSMO's data folder (its fingerprint shows under API access);
-in 0.7.1 the northbound listener used `certs/ves-collector.crt`. After upgrading MiniSMO from 0.7.1 to 0.7.2, give
-the connector the new certificate once (`juju config kaldrivon-smo-observability-k8s trusted-ca="$(cat northbound.crt)"`).
+`smo-url` is all the connector needs: it finds the 3GPP and TM Forum interfaces at their standard locations and
+uses the ones MiniSMO offers. `<MINISMO_HOST>` must be a name or address listed in MiniSMO's certificate
+(`host-name-matches` in the action output), or TLS verification fails (by design).
 
-With 0.7.2 use `pm-allowed-file-hosts=<ADDRESS_IN_FILELOCATION>` instead of `pm-rewrite-file-hosts`: the new
-certificate covers the address MiniSMO advertises.
-`<MINISMO_HOST>` must be a name or address inside that certificate, or TLS verification fails (by design).
+PM files: with 0.7.2 add `pm-allowed-file-hosts=<ADDRESS_IN_FILELOCATION>` when MiniSMO advertises its files on
+another address than `<MINISMO_HOST>`; with 0.7.1 use `pm-rewrite-file-hosts` instead. After a MiniSMO upgrade that
+creates a new certificate, run the trust action again.
 
 Open Grafana (URL from step 5) → Dashboards → folder for the `smo` model → "Kaldrivon SMO Observability / 01 …".
 

@@ -24,7 +24,8 @@ def now() -> str:
 
 class MockProducer:
     def __init__(self, root: str = "/3GPPManagement", version: str = "v1800", fault_name: str = "FaultSupervisionMnS",
-                 token: str = "test-token"):
+                 token: str = "test-token", offer: tuple = ("3gpp", "tmf639", "tmf642")):
+        self.offer = set(offer)                     # which standards this producer publishes (others answer 404)
         self.root, self.version, self.fault_name, self.token = root, version, fault_name, token
         self.alarms: dict[str, dict] = {}
         self.subscriptions: dict[str, dict] = {}
@@ -195,13 +196,17 @@ class MockProducer:
             items = self.resources[off:off + lim]
             return JSONResponse(items, headers={"X-Total-Count": str(len(self.resources))})
 
-        return Starlette(routes=[
-            Route(f"{fb}/alarms", alarms), Route(f"{fb}/alarms/alarmCount", count),
-            Route(f"{fb}/subscriptions", subscribe, methods=["POST"]),
-            Route(f"{fb}/subscriptions/{{sid}}", unsubscribe, methods=["DELETE"]),
-            Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
-            Route(f"{self.root}/files/{{name}}", file),
-            Route("/tmf-api/resourceInventoryManagement/v4/resource", resources),
-            Route("/tmf-api/alarm/v4/alarm", tmf_alarms),
-            Route("/tmf-api/alarm/v4/hub", tmf_hub, methods=["POST"]),
-            Route("/tmf-api/alarm/v4/hub/{hid}", tmf_hub_delete, methods=["DELETE"])])
+        routes = []
+        if "3gpp" in self.offer:
+            routes += [Route(f"{fb}/alarms", alarms), Route(f"{fb}/alarms/alarmCount", count),
+                       Route(f"{fb}/subscriptions", subscribe, methods=["POST"]),
+                       Route(f"{fb}/subscriptions/{{sid}}", unsubscribe, methods=["DELETE"]),
+                       Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
+                       Route(f"{self.root}/files/{{name}}", file)]
+        if "tmf639" in self.offer:
+            routes += [Route("/tmf-api/resourceInventoryManagement/v4/resource", resources)]
+        if "tmf642" in self.offer:
+            routes += [Route("/tmf-api/alarm/v4/alarm", tmf_alarms),
+                       Route("/tmf-api/alarm/v4/hub", tmf_hub, methods=["POST"]),
+                       Route("/tmf-api/alarm/v4/hub/{hid}", tmf_hub_delete, methods=["DELETE"])]
+        return Starlette(routes=routes)

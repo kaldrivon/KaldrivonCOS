@@ -48,7 +48,7 @@ class Runtime:
         self.registry = CollectorRegistry()
         self.m = Instruments(self.registry)
         self.events = events or EventSink(on_emit=lambda r: self.m.events_emitted.labels(r["event"]).inc())
-        fault_cls = Tmf642Alarms if s.fault.interface == Tmf642Alarms.INTERFACE else FaultMnS
+        fault_cls = Tmf642Alarms if s.fault_interface() == Tmf642Alarms.INTERFACE else FaultMnS
         self.client = GuardedClient(s.source, fault_cls.write_patterns(s), transport=transport)
         self.sem = asyncio.Semaphore(s.source.max_concurrency)
         if fault_cls is Tmf642Alarms:

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import socket
 from typing import Optional
+from urllib.parse import urlsplit
 
 import ops
 import yaml
@@ -36,6 +38,8 @@ HTTP_PORT = 8080
 TLS_PORT = 8443
 WORKLOAD_UID = 584792          # the rock's non-root `_daemon_` user (containers/rockcraft.yaml)
 DASHBOARD_21 = "src/grafana_dashboards_optional/21-cross-domain-service-assurance.json"
+PEER = "smo-peers"
+PIN_KEY = "producer-certificate"          # peer application data: {"url", "sha256", "pem"} (a public certificate)
 
 
 def _split(v: str, sep: str) -> list[str]:
@@ -63,7 +67,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         self.framework.observe(self.on.stop, self._on_stop)
         for name in ("check_connectivity", "discover_capabilities", "show_enabled_interfaces", "validate_config",
                      "show_collection_statistics", "show_subscription_status", "reconcile_alarms",
-                     "show_standards_coverage", "diagnostic_report"):
+                     "show_standards_coverage", "diagnostic_report", "trust_producer_certificate",
+                     "forget_producer_certificate"):
             self.framework.observe(getattr(self.on, f"{name}_action"), getattr(self, f"_act_{name}"))
 
     # ------------------------------------------------------------------ helpers
@@ -75,16 +80,19 @@ class SmoObservabilityCharm(ops.CharmBase):
     def _problems(self) -> list[str]:
         c = self.config
         out = []
-        for k in ("mns-root", "tmf639-base", "tmf642-base", "callback-base-url", "oauth2-token-url"):
+        for k in ("smo-url", "mns-root", "tmf639-base", "tmf642-base", "callback-base-url", "oauth2-token-url"):
             v = str(c.get(k) or "")
             if v and not v.startswith("https://"):
                 out.append(f"{k} must start with https://")
-        if not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
-            out.append("set mns-root, tmf639-base and/or tmf642-base")
-        if c.get("fault-interface") not in ("3gpp-fault-mns", "tmf642-alarm-management"):
-            out.append("fault-interface is 3gpp-fault-mns or tmf642-alarm-management")
-        elif c.get("fault-interface") == "tmf642-alarm-management" and not c.get("tmf642-base"):
-            out.append("fault-interface tmf642-alarm-management needs tmf642-base")
+        url = c.get("smo-url")
+        if not url and not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
+            out.append("set smo-url (the management system's https address)")
+        if c.get("fault-interface") not in ("auto", "3gpp-fault-mns", "tmf642-alarm-management"):
+            out.append("fault-interface is auto, 3gpp-fault-mns or tmf642-alarm-management")
+        elif c.get("fault-interface") == "tmf642-alarm-management" and not (c.get("tmf642-base") or url):
+            out.append("fault-interface tmf642-alarm-management needs smo-url or tmf642-base")
+        elif c.get("fault-interface") == "3gpp-fault-mns" and not (c.get("mns-root") or url):
+            out.append("fault-interface 3gpp-fault-mns needs smo-url or mns-root")
         if c.get("oauth2-token-url") and not c.get("oauth2-client-id"):
             out.append("oauth2-token-url needs oauth2-client-id")
         if c.get("oauth2-auth-method") not in ("client_secret_basic", "client_secret_post"):
@@ -119,6 +127,30 @@ class SmoObservabilityCharm(ops.CharmBase):
         chain = "\n".join(str(c) for c in ([cert.certificate] + list(cert.chain or [])))
         return chain, str(key)
 
+    def _pinned(self) -> Optional[dict]:
+        rel = self.model.get_relation(PEER)
+        raw = rel.data[self.app].get(PIN_KEY) if rel else None
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
+
+    def _trusted_pem(self) -> str:
+        """trusted-ca config plus a certificate confirmed with trust-producer-certificate."""
+        parts = [str(self.config.get("trusted-ca") or "").strip()]
+        pin = self._pinned()
+        if pin and pin.get("pem"):
+            parts.append(str(pin["pem"]).strip())
+        return "\n".join(p for p in parts if p)
+
+    def _producer_url(self) -> Optional[str]:
+        for k in ("smo-url", "mns-root", "tmf642-base", "tmf639-base"):
+            v = str(self.config.get(k) or "")
+            if v.startswith("https://"):
+                u = urlsplit(v)
+                return f"https://{u.netloc}"
+        return None
+
     def render(self, has_ves_password: bool, tls: bool) -> dict:
         """The connector configuration (same schema as the standalone YAML; see docs/CONFIGURATION.md)."""
         c = self.config
@@ -131,13 +163,15 @@ class SmoObservabilityCharm(ops.CharmBase):
                                 **({"scope": str(c["oauth2-scope"])} if c.get("oauth2-scope") else {})}
         else:
             source["token_file"] = f"{SECRETS}/token"
+        if c.get("smo-url"):
+            source["url"] = str(c["smo-url"])
         if c.get("tmf642-base"):
             source["tmf642_base"] = str(c["tmf642-base"])
         if c.get("mns-root"):
             source["mns_root"] = str(c["mns-root"])
         if c.get("tmf639-base"):
             source["tmf639_base"] = str(c["tmf639-base"])
-        if str(c.get("trusted-ca") or "").strip():
+        if self._trusted_pem():
             source["ca_file"] = f"{CONF_DIR}/trusted-ca.pem"
         cfg = {
             "source": source,
@@ -216,7 +250,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
         if creds.get("ves-password"):
             changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
-        ca = str(self.config.get("trusted-ca") or "").strip()
+        ca = self._trusted_pem()
         if ca:
             changed |= self._push(f"{CONF_DIR}/trusted-ca.pem", ca + "\n")
         if cert and key:
@@ -275,6 +309,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
         bad = sorted(k for k, v in ifs.items()
                      if v.get("status") in ("unauthorized", "unreachable", "tls_error", "error", "invalid"))
+        if any(v.get("status") == "tls_error" for v in ifs.values()) and not self._trusted_pem():
+            event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
         if bad:
             event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
         event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
@@ -359,6 +395,71 @@ class SmoObservabilityCharm(ops.CharmBase):
         event.set_results({"interfaces": json.dumps({k: {"standard": v.get("standard"), "status": v.get("status")}
                                                      for k, v in (caps.get("interfaces") or {}).items()}),
                            "gaps": "docs/INTEROPERABILITY-GAPS.md in the connector repository"})
+
+    def _fetch_certificate(self, url: str) -> dict:
+        proc = self.container.exec(["smo-observability", "fetch-certificate", "--url", url], timeout=30)
+        try:
+            out, _ = proc.wait_output()
+        except ops.pebble.ExecError as e:
+            out = e.stdout or ""
+        try:
+            return json.loads(out)
+        except ValueError:
+            return {"error": (out or "no answer")[:300]}
+
+    def _act_trust_producer_certificate(self, event: ops.ActionEvent) -> None:
+        """Step 1 (no fingerprint): show the certificate the management system presents. Step 2: confirm it by
+        passing its SHA-256 fingerprint, which the operator compares with the one the system itself shows."""
+        if not self._need_workload(event):
+            return
+        url = self._producer_url()
+        if not url:
+            event.fail("set smo-url first")
+            return
+        info = self._fetch_certificate(url)
+        if info.get("error"):
+            event.fail(f"could not read the certificate of {url}: {info['error']}")
+            return
+        trust = info["to_trust"]
+        want = re.sub(r"[^0-9A-F]", "", str(event.params.get("fingerprint") or "").upper())
+        have = re.sub(r"[^0-9A-F]", "", trust["sha256_fingerprint"].upper())
+        results = {"url": url, "subject": trust["subject"], "issuer": trust["issuer"], "kind": trust["kind"],
+                   "valid-until": str(trust["not_after"]), "sha256-fingerprint": trust["sha256_fingerprint"],
+                   "host-name-matches": str(info.get("host_name_matches"))}
+        if info.get("warning"):
+            results["warning"] = info["warning"]
+        if not want:
+            results["next-step"] = ("Compare sha256-fingerprint with the one the management system shows. If they are "
+                                    f"the same, run: juju run {self.app.name}/leader trust-producer-certificate "
+                                    "fingerprint=<sha256-fingerprint>")
+            event.set_results(results)
+            return
+        if want != have:
+            event.fail("the fingerprint does not match the certificate the system presents now; nothing was trusted")
+            return
+        rel = self.model.get_relation(PEER)
+        if not self.unit.is_leader() or rel is None:
+            event.fail(f"run this on the leader unit: juju run {self.app.name}/leader trust-producer-certificate ...")
+            return
+        rel.data[self.app][PIN_KEY] = json.dumps({"url": url, "sha256": trust["sha256_fingerprint"], "pem": info["pem"]})
+        self._reconcile()
+        results["result"] = "trusted; the connector restarts with it"
+        event.set_results(results)
+
+    def _act_forget_producer_certificate(self, event: ops.ActionEvent) -> None:
+        rel = self.model.get_relation(PEER)
+        if not self.unit.is_leader() or rel is None:
+            event.fail(f"run this on the leader unit: juju run {self.app.name}/leader forget-producer-certificate")
+            return
+        pin = self._pinned()
+        rel.data[self.app].pop(PIN_KEY, None)
+        if self.container.can_connect() and not self._trusted_pem():
+            try:
+                self.container.remove_path(f"{CONF_DIR}/trusted-ca.pem")
+            except ops.pebble.PathError:
+                pass
+        self._reconcile()
+        event.set_results({"result": f"forgot {pin['sha256']}" if pin else "no confirmed certificate was stored"})
 
     def _act_diagnostic_report(self, event: ops.ActionEvent) -> None:
         cfg = self.render(False, bool(self._tls()[0]))      # paths only, never secret values

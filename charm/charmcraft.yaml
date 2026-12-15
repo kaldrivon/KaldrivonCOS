@@ -72,6 +72,13 @@ config:
       type: string
       default: smo
       description: Short name of the management system, used as the `source` label on every metric and event.
+    smo-url:
+      type: string
+      default: ""
+      description: |
+        The management system's https address, e.g. https://smo.example:8770. This is usually the only address
+        needed: the connector looks for the 3GPP and TM Forum interfaces at their standard locations and uses the
+        ones the system offers. The options mns-root, tmf639-base and tmf642-base override single locations.
     mns-root:
       type: string
       default: ""
@@ -94,8 +101,8 @@ config:
       description: TM Forum TMF642 base URL (https), e.g. https://smo.example:8770/tmf-api/alarm/v4
     fault-interface:
       type: string
-      default: 3gpp-fault-mns
-      description: "Alarm source: 3gpp-fault-mns (needs mns-root) or tmf642-alarm-management (needs tmf642-base)."
+      default: auto
+      description: "Alarm source: auto (3GPP Fault MnS when offered, else TMF642), 3gpp-fault-mns or tmf642-alarm-management."
     oauth2-token-url:
       type: string
       default: ""
@@ -120,7 +127,7 @@ config:
     trusted-ca:
       type: string
       default: ""
-      description: PEM CA certificate(s) that sign the producer's certificate. Empty uses the system CAs.
+      description: PEM CA certificate(s) that sign the producer's certificate. Usually not needed - use the trust-producer-certificate action instead. Empty uses the system CAs.
     fault-poll-interval:
       type: int
       default: 60
@@ -217,3 +224,13 @@ actions:
     description: Show the standards behind each interface and the documented gaps.
   diagnostic-report:
     description: Sanitized diagnostic report (configuration without secrets, capabilities, counters).
+  trust-producer-certificate:
+    description: |
+      Show the certificate the management system presents (run without parameters), then trust it by running again
+      with its SHA-256 fingerprint after comparing that with the fingerprint the system itself shows.
+    params:
+      fingerprint:
+        type: string
+        description: SHA-256 fingerprint to confirm (colons and spaces optional).
+  forget-producer-certificate:
+    description: Remove the certificate stored by trust-producer-certificate.

@@ -3,7 +3,8 @@
 | Area | Control | Where |
 |---|---|---|
 | Least privilege toward the network | Read-only HTTP guard: GET only, plus POST/DELETE of the connector's own subscription when enabled; PATCH/PUT never | `security/http.py`, unit tests |
-| Transport | TLS 1.2+ with certificate and host name verification always on; customer CA via `ca_file`; optional mutual TLS | `security/http.py` |
+| Transport | TLS 1.2+ with certificate and host name verification always on; customer CA or operator-confirmed pinned certificate via `ca_file`; optional mutual TLS | `security/http.py` |
+| Certificate bootstrap | `fetch-certificate` / `trust-producer-certificate` read the server certificate without verifying it, send no request and no token, and trust it only after the operator confirms its SHA-256 fingerprint | `security/fetchcert.py`, charm action |
 | Credentials | Bearer token read from a file (Juju secret / Kubernetes Secret), never in config, logs, dashboards or Git | charm `_reconcile`, `security/redact.py` |
 | Notification callbacks | HTTPS on a separate port; 256-bit random path secret per process (TS 28.532 has no consumer credential field); constant-time compare; body size limit | `server/app.py` |
 | VES receiver | Off by default; optional HTTP Basic (password from a secret file) | `server/app.py` |

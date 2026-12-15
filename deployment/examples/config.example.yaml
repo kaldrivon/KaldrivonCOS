@@ -1,10 +1,11 @@
 # Example connector configuration. Replace the <PLACEHOLDERS>. See docs/CONFIGURATION.md.
 source:
   id: minismo-lab
-  mns_root: https://<SMO_HOST>:8770/3GPPManagement
-  tmf639_base: https://<SMO_HOST>:8770/tmf-api/resourceInventoryManagement/v4
+  url: https://<SMO_HOST>:8770           # standard interface locations are found from here
   token_file: ./secrets/token            # chmod 600; never commit
-  ca_file: ./secrets/smo-ca.pem          # the SMO's northbound certificate or its CA
+  ca_file: ./secrets/smo-ca.pem          # the SMO's certificate or its CA:
+                                         #   smo-observability fetch-certificate --url https://<SMO_HOST>:8770
+                                         #   (compare sha256_fingerprint, then save "pem" to this file)
 fault:
   poll_interval_s: 60
   subscribe: false
