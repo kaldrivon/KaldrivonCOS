@@ -77,17 +77,19 @@ if ! juju controllers --format=json 2>/dev/null | grep -q "\"$CONTROLLER\""; the
 fi
 
 # ------------------------------------------------------------------ 3. COS Lite
-if ! juju models --format=json | grep -q '"short-name": *"cos"'; then
-  say "Deploying COS Lite (10-20 minutes the first time)"
-  have terraform || sudo snap install terraform --classic
-  juju add-model cos
-  mkdir -p "$HOME/cos" && cd "$HOME/cos"
-  cat > main.tf <<'EOF'
+say "Deploying COS Lite (10-20 minutes the first time)"
+have terraform || sudo snap install terraform --classic
+juju models --format=json | grep -q '"short-name": *"cos"' || juju add-model cos
+mkdir -p "$HOME/cos"
+cat > "$HOME/cos/main.tf" <<'EOF'
 terraform {
   required_providers { juju = { source = "juju/juju" } }
 }
 variable "model" { type = string }
-data "juju_model" "model" { name = var.model }
+data "juju_model" "model" {
+  name  = var.model
+  owner = "admin"                      # juju provider 2.x needs name and owner together
+}
 module "cos-lite" {
   source       = "git::https://github.com/canonical/observability-stack//terraform/cos-lite"
   model        = { uuid = data.juju_model.model.uuid }
@@ -95,10 +97,9 @@ module "cos-lite" {
   internal_tls = true
 }
 EOF
-  terraform init -input=false
-  terraform apply -input=false -auto-approve -var="model=cos"
-  cd - >/dev/null
-fi
+# terraform apply is idempotent: on a re-run it only adds what is missing
+(cd "$HOME/cos" && terraform init -input=false -upgrade >/dev/null && \
+  terraform apply -input=false -auto-approve -var="model=cos")
 juju wait-for model cos --timeout 40m \
   --query='forEach(units, unit => unit.workload-status == "active")'
 for offer in "prometheus:metrics-endpoint prometheus-scrape" "grafana:grafana-dashboard grafana-dashboards" \
