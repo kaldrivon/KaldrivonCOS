@@ -5,6 +5,9 @@
   GET  /readyz                                  configuration loaded and first collection done (readiness probe)
   GET  /capabilities                            discovery result (connector diagnostics, read only, no secrets)
   POST /notifications/3gpp/fault/{secret}       TS 28.532 alarm notifications for the connector's subscription
+  POST /notifications/3gpp/files/{secret}       TS 28.532 notifyFileReady for the connector's file subscription
+  POST /streaming/{secret}/StreamingDataReportingMnS/v1800/connections        TS 28.532 streaming: connection
+  WS   /streaming/{secret}/StreamingDataReportingMnS/v1800/connections/{id}   request, then the stream (GPB units)
   POST /eventListener/v7                        VES event   (when ves.enabled)
   POST /eventListener/v7/eventBatch             VES batch   (when ves.enabled)
 
@@ -25,8 +28,11 @@ from prometheus_client.openmetrics.exposition import generate_latest as om_lates
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from ..adapters.threegpp import streaming as stream_mns
+from ..adapters.threegpp.filedata import FileDataReporting
 from ..adapters.tmforum.tmf642 import event_to_notification
 from ..adapters.ves import receiver as ves
 
@@ -105,6 +111,109 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                 rt.request_reconcile()
         return Response(status_code=204)
 
+    async def files_notification(req: Request):
+        if not hmac.compare_digest(req.path_params["secret"], rt.files_secret):
+            rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "rejected").inc()
+            return PlainTextResponse("not found", 404)
+        if not rt.leader:
+            return PlainTextResponse("standby", 503)
+        body, err = await body_json(req)
+        if err:
+            rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "invalid").inc()
+            return err
+        for b in (body if isinstance(body, list) else [body]):
+            infos = FileDataReporting.ready_files(b) if rt.files else []
+            if not infos:
+                rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "invalid").inc()
+                continue
+            rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "accepted").inc()
+            rt.on_file_ready(infos)
+        return Response(status_code=204)
+
+    def stream_secret_ok(secret: str) -> bool:
+        return bool(rt.stream_secret) and hmac.compare_digest(secret, rt.stream_secret)
+
+    async def stream_connect(req: Request):
+        """TS 28.532 12.5.1.1.2: the producer asks to open a streaming connection."""
+        if not stream_secret_ok(req.path_params["secret"]):
+            rt.m.notifications.labels(src, stream_mns.INTERFACE, "rejected").inc()
+            return PlainTextResponse("not found", 404)
+        if not rt.leader:
+            return PlainTextResponse("standby", 503)
+        body, err = await body_json(req)
+        if err:
+            return err
+        try:
+            producer, streams = stream_mns.streams_of(body)
+        except stream_mns.StreamError as e:
+            rt.m.notifications.labels(src, stream_mns.INTERFACE, "invalid").inc()
+            return JSONResponse({"error": {"errorInfo": str(e)}}, 400)
+        import secrets as _secrets
+        cid = _secrets.token_urlsafe(12)
+        conn = stream_mns.Connection(cid, producer, s.streaming.max_streams, rt.stream_memory)
+        for st in streams:
+            info = stream_mns.info_from_stream(st)
+            if info:
+                conn.learn(info)
+        if len(rt.stream_connections) >= 50:                        # bounded: stale requests that never upgraded
+            for k in [k for k, c in rt.stream_connections.items() if not c.opened][:10]:
+                rt.stream_connections.pop(k, None)
+        rt.stream_connections[cid] = conn
+        rt.m.notifications.labels(src, stream_mns.INTERFACE, "accepted").inc()
+        rt.events.emit("stream.connection_requested", source=src, producer=producer[:200], streams=len(streams),
+                       connection=cid)
+        loc = str(req.url.path).rstrip("/") + f"/{cid}"
+        return JSONResponse({"connectionId": cid}, 201, headers={"Location": loc})
+
+    async def stream_ws(ws: WebSocket):
+        """The producer upgrades GET .../connections/{id} and sends one PDSUs message per binary frame."""
+        if not stream_secret_ok(ws.path_params["secret"]):
+            await ws.close(code=1008)
+            return
+        conn = rt.stream_connections.get(ws.path_params["cid"])
+        if conn is None or not rt.leader:
+            await ws.close(code=1008 if conn is None else 1013)
+            return
+        await ws.accept()
+        conn.opened = True
+        rt.m.stream_connections.labels(src).inc()
+        rt.events.emit("stream.connected", source=src, producer=conn.producer[:200], connection=conn.id)
+        reason = "closed"
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    break
+                data = msg.get("bytes")
+                if data is None:
+                    continue                                    # text frames are not part of the stream
+                if len(data) > s.streaming.max_frame_bytes:
+                    rt.m.stream_units.labels(src, "invalid").inc()
+                    reason = "frame too large"
+                    await ws.close(code=1009)
+                    break
+                try:
+                    units = stream_mns.decode_pdsus(data)
+                except stream_mns.StreamError as e:
+                    rt.m.stream_units.labels(src, "invalid").inc()
+                    rt.events.emit("stream.invalid_frame", level="warning", source=src, connection=conn.id,
+                                   reason=str(e)[:200])
+                    continue
+                before = conn.unknown_stream
+                samples = conn.samples(units)
+                for u in units:
+                    rt.m.stream_units.labels(src, "info" if isinstance(u, stream_mns.Info) else "data").inc()
+                if conn.unknown_stream > before:
+                    rt.m.stream_units.labels(src, "unknown_stream").inc(conn.unknown_stream - before)
+                if samples:
+                    rt.pm.add(samples)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            rt.m.stream_connections.labels(src).dec()
+            rt.stream_connections.pop(conn.id, None)
+            rt.events.emit("stream.disconnected", source=src, connection=conn.id, units=conn.units, reason=reason)
+
     async def admin_reconcile(req: Request):
         """Loopback only (Juju action / operator on the pod): re-read the alarm list now. Read-only toward the
         producer."""
@@ -168,6 +277,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
     if callback_routes:
         cb = rt.fault.CALLBACK if rt.fault is not None else "/notifications/3gpp/fault"
         routes.append(Route(cb + "/{secret}", fault_notification, methods=["POST"]))
+        routes.append(Route(FileDataReporting.CALLBACK + "/{secret}", files_notification, methods=["POST"]))
+    if callback_routes and s.streaming.enabled:
+        base = "/streaming/{secret}" + stream_mns.SERVICE_PATH + "/connections"
+        routes += [Route(base, stream_connect, methods=["POST"]), WebSocketRoute(base + "/{cid}", stream_ws)]
     if callback_routes and s.ves.enabled:
         routes += [Route("/eventListener/v7", ves_event, methods=["POST"]),
                    Route("/eventListener/v7/eventBatch", ves_event, methods=["POST"])]

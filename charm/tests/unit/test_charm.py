@@ -165,3 +165,23 @@ def test_trust_action_refuses_wrong_fingerprint(tmp_path):
     with pytest.raises(testing.ActionFailed):
         c.run(c.on.action("trust-producer-certificate", params={"fingerprint": "00:11"}), st)
     assert not (tmp_path / "trusted-ca.pem").exists()
+
+
+def test_streaming_secret_shared_and_rendered(tmp_path):
+    s = secret()
+    con = container(tmp_path)
+    st = testing.State(leader=True, containers={con}, secrets={s}, relations={testing.PeerRelation("smo-peers")},
+                       config={"smo-url": "https://smo.example:8770", "credentials-secret": s.id,
+                               "callback-base-url": "https://10.0.0.5:30443", "pm-streaming": True, "pm-subscribe": True})
+    c = ctx()
+    out = c.run(c.on.config_changed(), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["streaming"]["enabled"] is True and cfg["pm_files"]["subscribe"] is True
+    rel = out.get_relation(next(iter(st.relations)).id)
+    secret_value = rel.local_app_data["stream-target-secret"]
+    assert (tmp_path / "secrets" / "stream-target").read_text().strip() == secret_value
+    c.run(c.on.action("show-stream-target"), out)
+    assert c.action_results["stream-target"] == (
+        f"https://10.0.0.5:30443/streaming/{secret_value}/StreamingDataReportingMnS/v1800")
+    from smo_observability.configuration.settings import Settings
+    Settings.model_validate(cfg)

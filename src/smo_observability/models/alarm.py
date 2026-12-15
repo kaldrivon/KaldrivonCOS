@@ -25,13 +25,15 @@ def parse_time(v) -> Optional[datetime]:
 
 
 def managed_element(dn: str) -> str:
-    """The DN up to and including the ManagedElement RDN; the whole DN when it has none.
+    """The DN up to and including the ManagedElement RDN; without one, up to the MeContext RDN (the TS 32.300
+    container for one element, used in place of ManagedElement by many systems); else the whole DN.
 
     This is the `nf` label: it is bounded by the number of managed elements, unlike full object DNs."""
     parts = [p.strip() for p in (dn or "").split(",") if p.strip()]
-    for i, p in enumerate(parts):
-        if p.startswith("ManagedElement="):
-            return ",".join(parts[: i + 1])
+    for key in ("ManagedElement=", "MeContext="):
+        for i, p in enumerate(parts):
+            if p.startswith(key):
+                return ",".join(parts[: i + 1])
     return ",".join(parts) or "unknown"
 
 

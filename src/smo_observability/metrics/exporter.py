@@ -65,6 +65,10 @@ class Instruments:
         self.pm_files = Counter("smo_pm_files_total", "PM files handled, by result", ["source", "result"], registry=r)
         self.pm_parse_failures = Counter("smo_pm_parse_failures_total", "PM documents that could not be parsed",
                                          ["source", "interface"], registry=r)
+        self.stream_connections = Gauge("smo_stream_connections", "Open TS 28.532 streaming connections from the "
+                                        "producer", ["source"], registry=r)
+        self.stream_units = Counter("smo_stream_units_total", "Performance data stream units received, by result "
+                                    "(info, data, unknown_stream, invalid)", ["source", "result"], registry=r)
         self.events_emitted = Counter("smo_events_emitted_total", "Structured events written", ["event"], registry=r)
         self.leader = Gauge("smo_leader", "1 when this replica runs collection and subscriptions", registry=r)
         self.cert_expiry = Gauge("smo_certificate_expiry_timestamp_seconds", "notAfter of certificates the "

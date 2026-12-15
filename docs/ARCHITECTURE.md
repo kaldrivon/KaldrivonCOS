@@ -97,5 +97,7 @@ Without Juju: `deployment/kubernetes/` (Deployment, Lease RBAC, ConfigMap, Secre
 ## Interfaces the connector itself offers
 
 `:8080` HTTP — `/metrics`, `/healthz`, `/readyz`, `/capabilities`, `POST /admin/reconcile` (loopback only).
-`:8443` HTTPS — `/notifications/3gpp/fault/{secret}`, `/eventListener/v7[/eventBatch]`, `/healthz`.
+`:8443` HTTPS — `/notifications/3gpp/fault/{secret}`, `/notifications/3gpp/files/{secret}` (notifyFileReady),
+`/streaming/{secret}/StreamingDataReportingMnS/v1800/connections` (TS 28.532 streaming: connection request, then a
+WebSocket per connection), `/eventListener/v7[/eventBatch]`, `/healthz`.
 These are the connector's own operational endpoints, not a query API for dashboards.

@@ -39,6 +39,7 @@ TLS_PORT = 8443
 WORKLOAD_UID = 584792          # the rock's non-root `_daemon_` user (containers/rockcraft.yaml)
 DASHBOARD_21 = "src/grafana_dashboards_optional/21-cross-domain-service-assurance.json"
 PEER = "smo-peers"
+STREAM_KEY = "stream-target-secret"    # peer application data: random path segment of the stream target
 PIN_KEY = "producer-certificate"          # peer application data: {"url", "sha256", "pem"} (a public certificate)
 
 
@@ -68,7 +69,7 @@ class SmoObservabilityCharm(ops.CharmBase):
         for name in ("check_connectivity", "discover_capabilities", "show_enabled_interfaces", "validate_config",
                      "show_collection_statistics", "show_subscription_status", "reconcile_alarms",
                      "show_standards_coverage", "diagnostic_report", "trust_producer_certificate",
-                     "forget_producer_certificate"):
+                     "forget_producer_certificate", "show_stream_target"):
             self.framework.observe(getattr(self.on, f"{name}_action"), getattr(self, f"_act_{name}"))
 
     # ------------------------------------------------------------------ helpers
@@ -99,6 +100,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append("oauth2-auth-method is client_secret_basic or client_secret_post")
         if c.get("fault-subscribe") and not c.get("callback-base-url"):
             out.append("fault-subscribe needs callback-base-url")
+        if c.get("pm-subscribe") and not c.get("callback-base-url"):
+            out.append("pm-subscribe needs callback-base-url")
+        if c.get("pm-streaming") and not c.get("callback-base-url"):
+            out.append("pm-streaming needs callback-base-url")
         if c.get("ha-mode") not in ("single", "kubernetes-lease"):
             out.append("ha-mode is single or kubernetes-lease")
         if str(c.get("log-level")) not in ("DEBUG", "INFO", "WARNING", "ERROR"):
@@ -143,6 +148,35 @@ class SmoObservabilityCharm(ops.CharmBase):
             parts.append(str(pin["pem"]).strip())
         return "\n".join(p for p in parts if p)
 
+    def _stream_secret(self) -> Optional[str]:
+        """Random path segment of the stream target, the same on every unit and across restarts (the producer's
+        PerfMetricJob names it). Created once by the leader."""
+        rel = self.model.get_relation(PEER)
+        if rel is None:
+            return None
+        v = rel.data[self.app].get(STREAM_KEY)
+        if not v and self.unit.is_leader():
+            import secrets as _secrets
+            v = _secrets.token_urlsafe(32)
+            rel.data[self.app][STREAM_KEY] = v
+        return v or None
+
+    def _act_show_stream_target(self, event: ops.ActionEvent) -> None:
+        """The value for reportingCtrl.streamTarget of a PerfMetricJob that streams PM to this connector."""
+        c = self.config
+        if not c.get("pm-streaming") or not c.get("callback-base-url"):
+            event.fail("set pm-streaming=true and callback-base-url first")
+            return
+        st = self._stream_secret()
+        if not st:
+            event.fail("the stream target is not created yet; wait for the leader unit")
+            return
+        target = str(c["callback-base-url"]).rstrip("/") + f"/streaming/{st}/StreamingDataReportingMnS/v1800"
+        event.set_results({"stream-target": target,
+                           "next-step": "Create a PerfMetricJob on the management system with reportingCtrl "
+                                        "{\"streamTarget\": \"<stream-target>\"} (the connector never creates it). "
+                                        "Treat the stream target like a password: it is the only credential."})
+
     def _producer_url(self) -> Optional[str]:
         for k in ("smo-url", "mns-root", "tmf642-base", "tmf639-base"):
             v = str(self.config.get(k) or "")
@@ -180,7 +214,8 @@ class SmoObservabilityCharm(ops.CharmBase):
                       **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {})},
             "inventory": {"interval_s": int(c["inventory-interval"]), "dns": _split(c["inventory-dns"], ";"),
                           "container_dns": _split(c["inventory-container-dns"], ";")},
-            "pm_files": {"interval_s": int(c["pm-interval"]), "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
+            "pm_files": {"interval_s": int(c["pm-interval"]), "subscribe": bool(c["pm-subscribe"]),
+                         "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
                          "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ",")},
             "ves": {"enabled": bool(c["ves-enabled"]),
                     **({"basic_auth_user": str(c["ves-user"]), "basic_auth_password_file": f"{SECRETS}/ves-password"}
@@ -193,6 +228,8 @@ class SmoObservabilityCharm(ops.CharmBase):
                           if tls else {})},
             "coordination": {"mode": str(c["ha-mode"]), "lease_name": f"{self.app.name}-leader",
                              "namespace": self.model.name},
+            "streaming": {"enabled": bool(c["pm-streaming"]),
+                          **({"path_token_file": f"{SECRETS}/stream-target"} if c["pm-streaming"] else {})},
             "state_dir": STATE_DIR,
             "stale_after_s": int(c["stale-after"]),
             "log_level": str(c["log-level"]),
@@ -250,6 +287,11 @@ class SmoObservabilityCharm(ops.CharmBase):
             changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
         if creds.get("ves-password"):
             changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
+        if self.config.get("pm-streaming"):
+            st = self._stream_secret()
+            if not st:
+                return                              # the leader creates it; this unit waits for the peer data
+            changed |= self._push(f"{SECRETS}/stream-target", st + "\n", secret=True)
         ca = self._trusted_pem()
         if ca:
             changed |= self._push(f"{CONF_DIR}/trusted-ca.pem", ca + "\n")
@@ -285,8 +327,9 @@ class SmoObservabilityCharm(ops.CharmBase):
         _, err = self._credentials()
         if err:
             event.add_status(ops.BlockedStatus(err))
-        if self.config.get("fault-subscribe") and not self._tls()[0]:
-            event.add_status(ops.BlockedStatus("fault-subscribe needs TLS: integrate with a tls-certificates provider"))
+        for opt in ("fault-subscribe", "pm-subscribe", "pm-streaming"):
+            if self.config.get(opt) and not self._tls()[0]:
+                event.add_status(ops.BlockedStatus(f"{opt} needs TLS: integrate with a tls-certificates provider"))
         if not self.container.can_connect():
             event.add_status(ops.WaitingStatus("waiting for the connector container"))
             return

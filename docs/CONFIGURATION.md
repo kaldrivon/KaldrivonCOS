@@ -52,6 +52,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `inventory.attribute_allowlist` | administrativeState, operationalState, availabilityStatus, userLabel, vendorName, swVersion, managedElementTypeList, locationName | Only these attributes are requested and kept |
 | `pm_files.enabled` | true | |
 | `pm_files.interval_s` [pm-interval] | 300 | |
+| `pm_files.subscribe` [pm-subscribe] | false | Own notifyFileReady subscription (TS 28.532): a file is fetched as soon as it is announced; listing stays as the safety net. Needs `fault.callback_base_url` and a token the producer lets subscribe |
 | `pm_files.lookback_s` | 3600 | Listing window |
 | `pm_files.max_file_bytes` | 20 MB | Also bounds decompression |
 | `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; the token is sent to them) |
@@ -73,6 +74,9 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 
 | Key | Default | Meaning |
 |---|---|---|
+| `streaming.enabled` [pm-streaming] | false | Accept TS 28.532 performance data streams (PerfMetricJob with `reportingCtrl.streamTarget`). The connector never creates the job; `smo-observability stream-target` (Juju: `show-stream-target` action) prints the value to put in it |
+| `streaming.path_token_file` | — | Random path segment of the stream target; must stay the same across restarts. Unset: created in `state_dir` (Juju: kept in the peer relation) |
+| `streaming.max_streams`, `streaming.max_frame_bytes` | 5000, 1 MB | Per-connection limits |
 | `server.port` | 8080 | HTTP: metrics, health |
 | `server.tls_port` | 8443 | HTTPS: callbacks (only with a certificate) |
 | `server.tls_cert_file`, `server.tls_key_file` | — | Without them callbacks are plain HTTP on `port` (lab only; warning event) |

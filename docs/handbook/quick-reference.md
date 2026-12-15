@@ -30,7 +30,7 @@ fault: {poll_interval_s: 60, subscribe: false}      # interface: auto (default)
 
 `check-connectivity`, `discover-capabilities`, `show-enabled-interfaces`, `validate-config`,
 `show-collection-statistics`, `show-subscription-status`, `reconcile-alarms`, `show-standards-coverage`,
-`diagnostic-report`, `trust-producer-certificate [fingerprint=...]`, `forget-producer-certificate`.
+`diagnostic-report`, `trust-producer-certificate [fingerprint=...]`, `forget-producer-certificate`, `show-stream-target`.
 
 ## Q5. Juju (ch. 11)
 
@@ -103,5 +103,7 @@ time() - max by (source) (smo_alarm_last_reconcile_timestamp_seconds)
 | Alarms (alt.) | TM Forum TMF642 v4 | `/tmf-api/alarm/v4/alarm`, `/hub` |
 | Inventory | TM Forum TMF639 v4; 3GPP ProvMnS | `/resource`; `{MnSRoot}/ProvMnS/v1800/<DN>?scope...` |
 | PM files | TS 28.532 file data reporting + TS 32.435 | `/fileDataReportingMnS/v1800/files?fileDataType=Performance` |
+| PM file ready | TS 28.532 file data reporting | `/fileDataReportingMnS/v1800/subscriptions` → notifyFileReady |
+| PM streaming | TS 28.532 streaming data reporting, GPB units TS 28.550 Annex I | producer POSTs `…/connections`, then WebSocket (receiver) |
 | PM push | ONAP VES 7.x | `/eventListener/v7` (receiver) |
 | Intents | TS 28.312 | IntentReport via ProvMnS |

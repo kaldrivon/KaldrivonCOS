@@ -44,4 +44,6 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_pm_series_dropped` | gauge | source | Samples refused because max_pm_series was reached (cumulative) |
 | `smo_pm_suspect_values` | gauge | nf, source | Values flagged suspect by the producer (cumulative since start) |
 | `smo_pm_values_unavailable` | gauge | source | Measurement results the producer left empty (cumulative; not exported as zero) |
+| `smo_stream_connections` | gauge |  | Open TS 28.532 streaming connections from the producer |
+| `smo_stream_units_total` | counter |  | Performance data stream units received, by result (info, data, unknown_stream, invalid) |
 | `smo_subscription_active` | gauge | interface, source | 1 while the connector's own subscription exists |

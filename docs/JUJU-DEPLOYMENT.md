@@ -76,6 +76,35 @@ it. A CA from your own PKI can still be given with `trusted-ca`.
 The charm writes the token to `/etc/smo-observability/secrets/token` (mode 0600, workload user) inside the
 workload container; it never appears in `juju config`, the rendered configuration or logs.
 
+## PM: files as soon as they are ready, and streams
+
+Both need the notification setup (`tls-certificates` relation, `callback-base-url` reachable by the management
+system over HTTPS, a token the system lets subscribe).
+
+```bash
+juju config kaldrivon-smo-observability-k8s pm-subscribe=true      # notifyFileReady: fetch each file when announced
+juju config kaldrivon-smo-observability-k8s pm-streaming=true      # accept TS 28.532 performance streams
+juju run kaldrivon-smo-observability-k8s/leader show-stream-target # value for reportingCtrl.streamTarget
+```
+
+The connector never creates measurement jobs. Files and streams come from PerfMetricJobs that the operator creates on
+the management system (3GPP TS 28.622), for example with MiniSMO (an OPERATE token is needed):
+
+```bash
+# files every 5 minutes
+curl -X PUT -H "Authorization: Bearer <OPERATE_TOKEN>" -H "Content-Type: application/json" \
+  "https://<SMO>:8770/3GPPManagement/ProvMnS/v1800/SubNetwork=DEMO/PerfMetricJob=cos-files" \
+  -d '{"attributes":{"administrativeState":"UNLOCKED","jobId":"cos-files","performanceMetrics":["*"],"granularityPeriod":300,"reportingCtrl":{"fileReportingPeriod":5}}}'
+# a stream to the connector
+curl -X PUT -H "Authorization: Bearer <OPERATE_TOKEN>" -H "Content-Type: application/json" \
+  "https://<SMO>:8770/3GPPManagement/ProvMnS/v1800/SubNetwork=DEMO/PerfMetricJob=cos-stream" \
+  -d '{"attributes":{"administrativeState":"UNLOCKED","jobId":"cos-stream","performanceMetrics":["*"],"granularityPeriod":300,"reportingCtrl":{"streamTarget":"<stream-target>"}}}'
+```
+
+The stream target contains a random path segment and is the only credential of the stream (TS 28.532 streaming has
+none): treat it like a password. The first values of a stream appear after two periods, because the connector learns
+the granularity from the distance between two period end times.
+
 ## Configuration
 
 `juju config kaldrivon-smo-observability-k8s` lists every option; mapping to the connector keys in `CONFIGURATION.md`.

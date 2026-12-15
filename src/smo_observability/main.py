@@ -50,11 +50,11 @@ async def _run(path: str) -> int:
     tls = bool(s.server.tls_cert_file)
     servers = [uvicorn.Server(uvicorn.Config(build(rt, metrics_routes=True, callback_routes=not tls),
                                              host=s.server.host, port=s.server.port, log_level="warning",
-                                             access_log=False, lifespan="off"))]
+                                             access_log=False, lifespan="off", **NO_WS_PING))]
     if tls:
         servers.append(uvicorn.Server(uvicorn.Config(build(rt, metrics_routes=False, callback_routes=True),
                                                      host=s.server.host, port=s.server.tls_port, log_level="warning",
-                                                     access_log=False, lifespan="off",
+                                                     access_log=False, lifespan="off", **NO_WS_PING,
                                                      ssl_certfile=str(s.server.tls_cert_file),
                                                      ssl_keyfile=str(s.server.tls_key_file))))
     else:
@@ -118,13 +118,37 @@ class _NullSink:
         return {}
 
 
+def _stream_target(path: str) -> int:
+    """The value for reportingCtrl.streamTarget, plus an example job body. Creating the job is the operator's
+    action on the producer; the connector never does it."""
+    s = load(path)
+    if not s.streaming.enabled:
+        print(json.dumps({"error": "streaming.enabled is false"}))
+        return 1
+    from .runtime import Runtime
+    rt = Runtime(s)
+    target = rt.stream_target()
+    print(json.dumps({"streamTarget": target, "examplePerfMetricJob": {"attributes": {
+        "administrativeState": "UNLOCKED", "jobId": "cos-stream", "performanceMetrics": ["*"],
+        "granularityPeriod": 300, "reportingCtrl": {"streamTarget": target}}}}, indent=2))
+    return 0
+
+
+# No server-initiated WebSocket pings on the streaming endpoint: a producer that only sends (TS 28.532 streaming)
+# may never read the socket and so never answer a ping (RFC 6455 says it must); uvicorn would then close a working
+# stream after 40 s (seen live with MiniSMO 0.7.2). A dead connection is still noticed by TCP and by the producer's
+# next connection request.
+NO_WS_PING = {"ws_ping_interval": None, "ws_ping_timeout": None}
+
+
 def cli(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="smo-observability", description="Kaldrivon SMO Observability Connector")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, hlp in (("run", "run the connector"), ("check", "validate configuration and test connectivity"),
                       ("discover", "probe which standardized interfaces the source offers"),
-                      ("validate", "validate the configuration file only")):
+                      ("validate", "validate the configuration file only"),
+                      ("stream-target", "print the streamTarget for a PerfMetricJob that streams PM to this connector")):
         sp = sub.add_parser(name, help=hlp)
         sp.add_argument("--config", "-c", required=True)
     fc = sub.add_parser("fetch-certificate", help="show the certificate a server presents, for the operator to confirm "
@@ -145,6 +169,8 @@ def cli(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "run":
         return asyncio.run(_run(a.config))
+    if a.cmd == "stream-target":
+        return _stream_target(a.config)
     return asyncio.run(_check(a.config, a.cmd == "discover"))
 
 

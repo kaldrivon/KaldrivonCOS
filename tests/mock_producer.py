@@ -34,6 +34,7 @@ class MockProducer:
                                 "notifyComments", "notifyAlarmListRebuilt"}
         self.history: dict[str, dict] = {}          # cleared alarms a TMF642 producer may still list
         self.files: dict[str, bytes] = {}
+        self.file_subscriptions: dict[str, dict] = {}
         self.mois: dict[str, dict] = {}
         self.resources: list[dict] = []
         self.fail_next = 0            # answer 500 to that many requests
@@ -153,6 +154,22 @@ class MockProducer:
                                   "fileReadyTime": now(), "fileCompression": "No", "fileFormat": "XML-schema",
                                   "fileDataType": "Performance"} for n, c in self.files.items()])
 
+        async def fdr_subscribe(req):
+            if (g := await guard(req)):
+                return g
+            body = await req.json()
+            if not str(body.get("consumerReference") or "").startswith("https://"):
+                return JSONResponse({"error": {"errorInfo": "consumerReference"}}, 400)
+            sid = str(next(self._ids))
+            self.file_subscriptions[sid] = body
+            return JSONResponse({"id": sid, **body}, 201, headers={"Location": f"{db}/subscriptions/{sid}"})
+
+        async def fdr_unsubscribe(req):
+            if (g := await guard(req)):
+                return g
+            self.file_subscriptions.pop(req.path_params["sid"], None)
+            return Response(status_code=204)
+
         async def file(req):
             if (g := await guard(req)):
                 return g
@@ -202,6 +219,8 @@ class MockProducer:
                        Route(f"{fb}/subscriptions", subscribe, methods=["POST"]),
                        Route(f"{fb}/subscriptions/{{sid}}", unsubscribe, methods=["DELETE"]),
                        Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
+                       Route(f"{db}/subscriptions", fdr_subscribe, methods=["POST"]),
+                       Route(f"{db}/subscriptions/{{sid}}", fdr_unsubscribe, methods=["DELETE"]),
                        Route(f"{self.root}/files/{{name}}", file)]
         if "tmf639" in self.offer:
             routes += [Route("/tmf-api/resourceInventoryManagement/v4/resource", resources)]

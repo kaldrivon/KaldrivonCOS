@@ -158,6 +158,11 @@ class InventoryConfig(Strict):
 
 class PmFilesConfig(Strict):
     enabled: bool = True
+    subscribe: bool = Field(False, description="Create the connector's own file data reporting subscription "
+                                               "(notifyFileReady, TS 28.532): a file is fetched as soon as it is "
+                                               "announced; listing every interval_s stays as the safety net. Needs "
+                                               "fault.callback_base_url (the address the producer reaches) and a token "
+                                               "the producer allows to subscribe.")
     interval_s: int = Field(300, ge=30, le=86400)
     lookback_s: int = Field(3600, ge=300, le=7 * 86400)
     max_file_bytes: int = Field(20_000_000, ge=10_000, le=200_000_000)
@@ -216,6 +221,19 @@ class CoordinationConfig(Strict):
     lease_duration_s: int = Field(15, ge=5, le=300)
 
 
+class StreamingConfig(Strict):
+    """TS 28.532 streaming data reporting, consumer side (performance streams, TS 28.550 Annex I GPB units).
+    The connector does not create the PerfMetricJob: an operator creates it with
+    reportingCtrl.streamTarget = the connector's stream target (`smo-observability stream-target`)."""
+    enabled: bool = False
+    path_token_file: Optional[Path] = Field(None, description="File holding the random path segment of the stream "
+                                            "target (TS 28.532 streaming has no consumer credentials). It must "
+                                            "stay the same across restarts because the job names it. Unset: kept "
+                                            "in state_dir, created on first start.")
+    max_streams: int = Field(5000, ge=1, le=100000, description="Streams (measured objects) kept per connection.")
+    max_frame_bytes: int = Field(1_000_000, ge=1_000, le=50_000_000)
+
+
 class Settings(Strict):
     source: SourceConfig
     fault: FaultConfig = Field(default_factory=FaultConfig)
@@ -226,6 +244,7 @@ class Settings(Strict):
     cardinality: CardinalityConfig = Field(default_factory=CardinalityConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
     coordination: CoordinationConfig = Field(default_factory=CoordinationConfig)
+    streaming: StreamingConfig = Field(default_factory=StreamingConfig)
     state_dir: Optional[Path] = Field(None, description="Small state kept across process restarts (the connector's "
                                                        "own subscription URL, so an orphan left by a crash is "
                                                        "deleted at the next start). Unset: nothing persisted.")
@@ -238,6 +257,13 @@ class Settings(Strict):
             raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
         if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root:
             raise ValueError("fault.interface 3gpp-fault-mns needs source.mns_root (or source.url)")
+        if self.pm_files.subscribe and not self.fault.callback_base_url:
+            raise ValueError("pm_files.subscribe needs fault.callback_base_url (how the producer reaches the connector)")
+        if self.streaming.enabled and not self.fault.callback_base_url:
+            raise ValueError("streaming.enabled needs fault.callback_base_url (the stream target is built from it)")
+        if self.streaming.enabled and not (self.streaming.path_token_file or self.state_dir):
+            raise ValueError("streaming.enabled needs streaming.path_token_file or state_dir (the stream target "
+                             "must stay the same across restarts)")
         return self
 
     def fault_interface(self) -> str:

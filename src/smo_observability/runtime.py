@@ -21,6 +21,7 @@ from .adapters.threegpp.fault import FaultMnS
 from .adapters.threegpp.filedata import INTERFACE as FILE_IF, FileDataReporting
 from .adapters.threegpp.intent import INTERFACE as INTENT_IF, IntentReports, IntentStatus
 from .adapters.threegpp.provisioning import INTERFACE as PROV_IF, ProvMnS
+from .adapters.threegpp import streaming as stream_mns
 from .adapters.tmforum.tmf639 import INTERFACE as TMF639_IF, Tmf639
 from .adapters.tmforum.tmf642 import Tmf642Alarms
 from .collection import pm_xml
@@ -49,7 +50,8 @@ class Runtime:
         self.m = Instruments(self.registry)
         self.events = events or EventSink(on_emit=lambda r: self.m.events_emitted.labels(r["event"]).inc())
         fault_cls = Tmf642Alarms if s.fault_interface() == Tmf642Alarms.INTERFACE else FaultMnS
-        self.client = GuardedClient(s.source, fault_cls.write_patterns(s), transport=transport)
+        self.client = GuardedClient(s.source, fault_cls.write_patterns(s) + FileDataReporting.write_patterns(s),
+                                    transport=transport)
         self.sem = asyncio.Semaphore(s.source.max_concurrency)
         if fault_cls is Tmf642Alarms:
             self.fault = Tmf642Alarms(s, self.client)
@@ -69,6 +71,11 @@ class Runtime:
         self.capabilities: dict[str, Capability] = {}
         self.processed_files: dict[str, float] = {}
         self.callback_secret = secrets.token_urlsafe(32)
+        self.files_secret = secrets.token_urlsafe(32)
+        self.stream_secret = self._stream_secret() if s.streaming.enabled else None
+        self.stream_connections: dict[str, stream_mns.Connection] = {}
+        self.stream_memory = stream_mns.StreamMemory()
+        self._file_lock = asyncio.Lock()
         self.leader = s.coordination.mode == "single"
         self.ready = False
         self._reconcile_now = asyncio.Event()
@@ -210,38 +217,77 @@ class Runtime:
         return len(found)
 
     async def sync_pm_files(self) -> int:
-        src = self.settings.source.id
         infos = await self._timed(FILE_IF, self.files.list_files)
         self._ok(FILE_IF)
         done = 0
         for info in sorted(infos, key=lambda f: str(f.get("fileReadyTime") or "")):
-            loc = info["fileLocation"]
+            if await self.process_file(info, via="list"):
+                done += 1
+        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
+        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
+            del self.processed_files[k]
+        return done
+
+    async def process_file(self, info: dict, via: str = "list") -> bool:
+        """Fetch and parse one announced or listed file once. True when its samples were stored."""
+        src = self.settings.source.id
+        loc = info["fileLocation"]
+        async with self._file_lock:
             if loc in self.processed_files:
-                continue
+                return False
             try:
-                data = await self._timed(FILE_IF, lambda info=info: self.files.fetch(info))
+                data = await self._timed(FILE_IF, lambda: self.files.fetch(info))
                 parsed = pm_xml.parse(data)
                 kept = self.pm.add(parsed.samples)
                 self.m.pm_files.labels(src, "parsed").inc()
                 self.events.emit("pm.file_processed", source=src, file=loc.rsplit("/", 1)[-1], samples=len(parsed.samples),
-                                 kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end)
-                done += 1
+                                 kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end, via=via)
+                ok = True
             except PermissionError as e:
                 self.m.pm_files.labels(src, "skipped_foreign_host").inc()
                 self.events.emit("pm.file_skipped", level="warning", source=src, reason=str(e))
+                ok = False
             except (ValueError, SyntaxError) as e:
                 self.m.pm_files.labels(src, "invalid").inc()
                 self.m.pm_parse_failures.labels(src, FILE_IF).inc()
                 self.events.emit("pm.file_invalid", level="warning", source=src, file=loc.rsplit("/", 1)[-1],
                                  reason=str(e)[:300])
-            except Exception as e:  # noqa: BLE001 - try again next cycle
+                ok = False
+            except Exception as e:  # noqa: BLE001 - try again at the next listing
                 self._fail(FILE_IF, e)
-                continue
+                return False
             self.processed_files[loc] = time.time()
-        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
-        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
-            del self.processed_files[k]
-        return done
+            return ok
+
+    def on_file_ready(self, infos: list[dict]) -> None:
+        """notifyFileReady: fetch each announced file now, in the background (the HTTP answer does not wait)."""
+        for info in infos:
+            t = asyncio.create_task(self.process_file(info, via="notification"))
+            self._tasks.append(t)
+            t.add_done_callback(lambda task: task in self._tasks and self._tasks.remove(task))
+
+    # ------------------------------------------------------------------ streaming (TS 28.532), consumer side
+    def _stream_secret(self) -> str:
+        s = self.settings.streaming
+        f = s.path_token_file or (self.settings.state_dir / f"stream-target-{self.settings.source.id}.secret")
+        if f.exists():
+            v = f.read_text(encoding="utf-8").strip()
+            if len(v) >= 16:
+                return v
+        if s.path_token_file:
+            raise ValueError(f"streaming.path_token_file {f} is empty or shorter than 16 characters")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        v = secrets.token_urlsafe(32)
+        f.write_text(v + "\n", encoding="utf-8")
+        f.chmod(0o600)
+        return v
+
+    def stream_target(self) -> Optional[str]:
+        """The value for reportingCtrl.streamTarget of a PerfMetricJob that streams to this connector."""
+        if not self.stream_secret or not self.settings.fault.callback_base_url:
+            return None
+        return (str(self.settings.fault.callback_base_url).rstrip("/") + f"/streaming/{self.stream_secret}"
+                + stream_mns.SERVICE_PATH)
 
     async def sync_intents(self) -> int:
         n = 0
@@ -286,12 +332,13 @@ class Runtime:
                 wake.clear()
 
     # ------------------------------------------------------------------ own-subscription record (crash recovery)
-    def _sub_file(self):
+    def _sub_file(self, kind: str = ""):
         d = self.settings.state_dir
-        return d / f"subscription-{self.settings.source.id}.json" if d else None
+        suffix = f"-{kind}" if kind else ""
+        return d / f"subscription{suffix}-{self.settings.source.id}.json" if d else None
 
-    def _remember_subscription(self, url: Optional[str]) -> None:
-        f = self._sub_file()
+    def _remember_subscription(self, url: Optional[str], kind: str = "") -> None:
+        f = self._sub_file(kind)
         if f is None:
             return
         import json
@@ -344,6 +391,51 @@ class Runtime:
                 await self.drop_subscription()
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=delay)
+
+    async def _file_subscription_loop(self) -> None:
+        """Own notifyFileReady subscription (TS 28.532 file data reporting). Listing stays as the safety net."""
+        import json
+        bo = Backoff()
+        src = self.settings.source.id
+        if self.leader:                                   # orphan from a crashed process: delete it first
+            with suppress(Exception):
+                f = self._sub_file("files")
+                if f is not None and f.exists():
+                    url = json.loads(f.read_text()).get("url")
+                    if url and self.files.owns(url):
+                        self.files.subscription_url = url
+                        await self.drop_file_subscription()
+                    self._remember_subscription(None, "files")
+        while not self._stop.is_set():
+            delay = 60.0
+            if self.leader and self.supported(FILE_IF) and not self.files.subscription_url:
+                try:
+                    url = await self.files.subscribe(self.files_secret)
+                    self._remember_subscription(url, "files")
+                    self.m.subscription_active.labels(src, FILE_IF).set(1)
+                    self.events.emit("subscription.created", source=src, interface=FILE_IF, subscription=url,
+                                     notification_types=["notifyFileReady"])
+                    bo.reset()
+                except Exception as e:  # noqa: BLE001
+                    self._fail(FILE_IF, e)
+                    delay = bo.next_delay()
+            elif not self.leader and self.files.subscription_url:
+                await self.drop_file_subscription()
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=delay)
+
+    async def drop_file_subscription(self) -> None:
+        if self.files and self.files.subscription_url:
+            url = self.files.subscription_url
+            try:
+                await self.files.unsubscribe()
+                self._remember_subscription(None, "files")
+                self.events.emit("subscription.deleted", source=self.settings.source.id, interface=FILE_IF,
+                                 subscription=url)
+            except Exception as e:  # noqa: BLE001
+                self.events.emit("subscription.delete_failed", level="warning", source=self.settings.source.id,
+                                 subscription=url, reason=str(e)[:200])
+            self.m.subscription_active.labels(self.settings.source.id, FILE_IF).set(0)
 
     async def _housekeeping(self) -> None:
         while not self._stop.is_set():
@@ -400,6 +492,11 @@ class Runtime:
                                                     s.inventory.interval_s, self.sync_inventory), name="inventory"))
         if self.files and s.pm_files.enabled:
             t.append(asyncio.create_task(self._loop("pm", FILE_IF, s.pm_files.interval_s, self.sync_pm_files), name="pm"))
+            if s.pm_files.subscribe:
+                t.append(asyncio.create_task(self._file_subscription_loop(), name="pm-subscription"))
+        if s.streaming.enabled:
+            self.events.emit("streaming.ready", source=s.source.id, stream_target_path="/streaming/<secret>"
+                             + stream_mns.SERVICE_PATH)
         if self.intent_reader and s.intent.enabled and s.intent.report_dns:
             t.append(asyncio.create_task(self._loop("intent", INTENT_IF, s.intent.interval_s, self.sync_intents),
                                          name="intent"))
@@ -410,6 +507,7 @@ class Runtime:
         self.events.emit("connector.stopping", source=self.settings.source.id)
         self._stop.set()
         await self.drop_subscription()
+        await self.drop_file_subscription()
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:

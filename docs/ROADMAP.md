@@ -17,7 +17,6 @@
 ## 0.2
 
 - OAuth 2.0 against real identity providers (implemented and mock-tested in 0.1.0); private_key_jwt client auth (RFC 7523).
-- notifyFileReady subscription (TS 28.532) instead of listing only.
 - PM history: Prometheus remote write with the original period timestamps, so earlier periods in a file are kept.
 - CM change notifications (NtfSubscriptionControl) as Loki events, opt-in.
 - OTLP export of events (OpenTelemetry Collector) alongside Pebble log forwarding.

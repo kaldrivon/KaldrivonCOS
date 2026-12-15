@@ -17,6 +17,7 @@ dependencies = [
   "defusedxml>=0.7,<1",
   "starlette>=0.37,<1",
   "uvicorn>=0.30,<1",
+  "wsproto>=1.2,<2",                 # WebSocket for TS 28.532 streaming (uvicorn picks it up)
   "PyYAML>=6,<7",
 ]
 

@@ -136,6 +136,14 @@ config:
       type: boolean
       default: false
       description: Create the connector's own Fault MnS subscription. Needs a token the producer lets subscribe and a reachable HTTPS callback.
+    pm-subscribe:
+      type: boolean
+      default: false
+      description: Subscribe to notifyFileReady (TS 28.532 file data reporting) so PM files are fetched as soon as they are ready; listing every pm-interval stays as the safety net. Needs callback-base-url and a token the producer lets subscribe.
+    pm-streaming:
+      type: boolean
+      default: false
+      description: Accept TS 28.532 performance data streams (PerfMetricJob with streamTarget). Needs callback-base-url reachable over HTTPS by the producer; the stream target is shown by the show-stream-target action. The connector never creates the PerfMetricJob.
     callback-base-url:
       type: string
       default: ""
@@ -218,6 +226,8 @@ actions:
     description: Show collection, notification and PM counters.
   show-subscription-status:
     description: Show the connector's own subscription state.
+  show-stream-target:
+    description: Show the streamTarget for a PerfMetricJob that streams PM to this connector (pm-streaming must be on).
   reconcile-alarms:
     description: Ask the connector to re-read the full alarm list now (read-only toward the producer).
   show-standards-coverage:

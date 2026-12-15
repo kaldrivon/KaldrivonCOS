@@ -75,7 +75,10 @@ operator environments; and answer the technical questions that come up in custom
 
 ### Performance management
 
-26. **How does PM arrive?** TS 28.532 file data reporting lists files; the connector fetches TS 32.435 XML and parses it.
+26. **How does PM arrive?** TS 28.532 file data reporting: the connector lists files (and, with `pm-subscribe`, gets
+    notifyFileReady for each new one), fetches the TS 32.435 XML and parses it. With `pm-streaming` it also accepts
+    TS 28.532 performance streams (GPB units over a WebSocket). In every case an operator-created PerfMetricJob on the
+    SMO decides what is measured; the connector never creates jobs.
 27. **Or pushed?** VES 7.x measurement events to the connector's receiver.
 28. **Why not export every counter?** Cardinality: series are capped, allowlists and per-object labels are configurable.
 29. **A counter is missing in a file?** Nothing exported; "No data", never zero.
