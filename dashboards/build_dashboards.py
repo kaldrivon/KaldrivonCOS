@@ -122,6 +122,12 @@ def inst(expr, legend=""):
     return {"expr": expr, "legendFormat": legend, "instant": True, "range": False, "format": "table"}
 
 
+def inst_series(expr, legend=""):
+    """Instant query returned as one series per label set: for bar gauges and pie charts. With format=table they
+    receive a single table frame and show only one reduced value (seen in the lab: '0' instead of the per-severity bars)."""
+    return {"expr": expr, "legendFormat": legend, "instant": True, "range": False, "format": "time_series"}
+
+
 def lq(expr):
     return {"expr": expr, "queryType": "range"}
 
@@ -175,12 +181,12 @@ def fault() -> D:
           DS_VARS + [SOURCE, NF, SEV_VAR], refresh="30s")
     d.row("Now")
     d.panel("bargauge", "Active alarms by severity",
-            [inst('sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
+            [inst_series('sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["lastNotNull"]}},
             transformations=[{"id": "reduce", "options": {}}] and None)
     d.panel("bargauge", "Unacknowledged alarms by severity",
-            [inst('sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
+            [inst_series('sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["lastNotNull"]}})
     d.panel("stat", "Oldest active alarm", [q('time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~"$source",severity=~"$severity"})')],
@@ -270,7 +276,7 @@ def inventory() -> D:
           "and allowlisted 3GPP ProvMnS attributes (TS 28.622 ManagedElement). Read only.",
           DS_VARS + [SOURCE, NF_TYPE])
     d.panel("stat", "Managed elements", [q('count(smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"})')], w=8, h=4)
-    d.panel("piechart", "By NF type", [inst('count by (nf_type) (smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"})', "{{nf_type}}")],
+    d.panel("piechart", "By NF type", [inst_series('count by (nf_type) (smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"})', "{{nf_type}}")],
             w=8, h=8, options={"legend": {"displayMode": "table", "placement": "right"}})
     freshness_panel(d, "Inventory age", "smo_inventory_last_sync_timestamp_seconds", w=8)
     d.panel("table", "Managed elements", [

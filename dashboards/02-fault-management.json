@@ -147,7 +147,7 @@
           "legendFormat": "{{severity}}",
           "instant": true,
           "range": false,
-          "format": "table",
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -268,7 +268,7 @@
           "legendFormat": "{{severity}}",
           "instant": true,
           "range": false,
-          "format": "table",
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

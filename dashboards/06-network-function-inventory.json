@@ -154,7 +154,7 @@
           "legendFormat": "{{nf_type}}",
           "instant": true,
           "range": false,
-          "format": "table",
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
