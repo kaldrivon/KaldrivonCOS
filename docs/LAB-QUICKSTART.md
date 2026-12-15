@@ -80,6 +80,11 @@ juju controllers                                    # expect: lab*
 Canonical's current tutorial deploys COS Lite with Terraform. **(verify)** the module options against the
 tutorial for your COS track.
 
+Terraform reads a short file (`main.tf`) that says what should exist, here COS Lite in the model `cos`, and asks
+Juju (through the Juju Terraform provider) to create whatever is missing. It keeps a record of what it made in
+`~/cos/terraform.tfstate`, so running `terraform apply` again is safe and only adds what is missing; don't delete that
+file. `terraform destroy` in `~/cos` removes COS Lite again. Handbook chapter 14 explains the terms.
+
 ```bash
 sudo snap install terraform --classic
 juju add-model cos

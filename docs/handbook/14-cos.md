@@ -19,11 +19,52 @@ adds Tempo for traces, and stores data in object storage. The connector does not
 ## 14.2 Deploying COS Lite
 
 Canonical's current tutorials deploy COS Lite with a Terraform module (the older way was the `cos-lite` bundle).
-The lab script and `LAB-QUICKSTART.md` section 5 contain the exact module call:
+
+**Terraform in plain English.** Terraform (from HashiCorp) is an *infrastructure as code* tool. You write down
+what should exist, in files ending in `.tf`, and Terraform makes it so. The words you meet:
+
+- **Provider**: the plug-in that lets Terraform talk to one system. Here it is the Juju provider (`juju/juju`), so
+  "create an application" becomes the same Juju calls you would make by hand.
+- **Module**: a ready-made, reusable description. Canonical publishes COS Lite as a module in its
+  `observability-stack` repository: one module call deploys Prometheus, Grafana, Loki, Alertmanager, Traefik and
+  Catalogue and relates them.
+- **Variables**: the inputs, here the model name and its owner.
+- **`terraform init`** downloads the provider and the module; **`terraform plan`** shows what would change;
+  **`terraform apply`** makes the changes; **`terraform destroy`** removes what Terraform created.
+- **State**: Terraform keeps a record of what it created (`terraform.tfstate` next to the `.tf` file). On the next
+  run it compares the description, the state and what really exists, and changes only the difference. That is why
+  running the lab script twice is safe, and why the state file must not be deleted.
+
+Why not just `juju deploy` everything? A bundle or a list of commands describes *how* to build COS once; a Terraform
+description says *what* COS should look like and can be re-applied to repair or upgrade it. Juju still runs
+everything; Terraform only decides which Juju calls to make. The connector itself is a single charm, so the lab
+script deploys it with plain `juju deploy`.
+
+The lab script writes this file to `~/cos/main.tf`:
+
+```hcl
+terraform {
+  required_providers { juju = { source = "juju/juju" } }
+}
+variable "model" { type = string }
+variable "owner" { type = string }
+data "juju_model" "model" {          # the existing model, looked up by name and owner
+  name  = var.model
+  owner = var.owner                  # the Juju provider 2.x needs both
+}
+module "cos-lite" {
+  source       = "git::https://github.com/canonical/observability-stack//terraform/cos-lite"
+  model        = { uuid = data.juju_model.model.uuid }
+  risk         = "edge"
+  internal_tls = true
+}
+```
+
+and runs it like this (the model exists first; Terraform deploys into it):
 
 ```bash
 juju add-model cos
-terraform init && terraform apply -var="model=cos"
+cd ~/cos && terraform init && terraform apply -var="model=cos" -var="owner=admin"
 juju status -m cos --watch 5s          # wait for active/idle on all units
 juju run -m cos grafana/leader get-admin-password
 ```

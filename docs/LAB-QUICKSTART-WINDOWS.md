@@ -130,6 +130,21 @@ It asks:
 Then it installs Canonical Kubernetes, Juju and COS Lite (20-40 minutes the first time, mostly downloads) and
 deploys the connector from Charmhub.
 
+**About Terraform.** The script installs COS Lite with **Terraform**, the way Canonical's own COS tutorial does.
+Terraform is a tool that reads a short file describing what should exist (here: "COS Lite in the Juju model `cos`")
+and then creates whatever is missing. It talks to Juju through the Juju Terraform provider, and the COS Lite
+description itself comes from Canonical's `observability-stack` repository on GitHub. You don't need to learn it
+for the lab:
+
+- The script installs it (`sudo snap install terraform --classic`) and writes the file for you to
+  `/home/ubuntu/cos/main.tf`.
+- Terraform remembers what it created in `/home/ubuntu/cos/terraform.tfstate`. Leave that folder alone.
+- Running the script again is safe: Terraform compares what exists with the file and adds only what is missing.
+- It is used only for COS Lite. The connector is deployed with plain `juju deploy`, and with `--charm-only` Terraform
+  is not used at all.
+- To see what it manages: `cd ~/cos && terraform state list`. To remove COS Lite only (not the connector):
+  `cd ~/cos && terraform destroy`; it asks before deleting anything.
+
 ## 7. Confirm MiniSMO's certificate
 
 The script prints the certificate MiniSMO presents, for example:
@@ -240,6 +255,7 @@ Remove-NetFirewallRule -DisplayName "MiniSMO northbound (lab)"
 | Where | What to check |
 |---|---|
 | `multipass launch` fails | virtualization enabled in BIOS; Hyper-V turned on (Pro) or VirtualBox chosen (Home) |
+| Script stops with an `Error:` from Terraform | run the script again (safe); if it repeats, `cd ~/cos && terraform apply -var="model=cos" -var="owner=admin"` shows the full message. Needs internet access to GitHub and the Terraform registry |
 | Script stops at COS Lite | RAM: `free -g` in the VM; give the VM more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
 | `multipass shell` times out after COS is deployed | the load balancer was given the VM's own address (older script). From PowerShell, right after `multipass restart cos-lab`: `multipass exec cos-lab -- sudo k8s disable load-balancer`, then set `load-balancer.cidrs=<free address>/32` and enable it again |
 | `could not read the certificate` | step 5: firewall, listener address, `nc -zv` test |

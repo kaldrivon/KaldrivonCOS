@@ -44,6 +44,10 @@
 - **Snap** — Canonical's application package format.
 - **Source** — one management system the connector reads; the `source` label.
 - **Sunbeam** — the basis of Canonical OpenStack.
+- **Terraform** — infrastructure-as-code tool: files describe what should exist, `terraform apply` creates the
+  difference. The lab uses it with the Juju provider to deploy COS Lite.
+- **Terraform module / provider / state** — a reusable description (COS Lite's comes from Canonical); the plug-in
+  for one system (Juju); the record of what Terraform created (`terraform.tfstate`).
 - **TMF639 / TMF642 / TMF675** — TM Forum Resource Inventory / Alarm Management / Geographic Location APIs.
 - **TS 32.435** — 3GPP XML format for PM measurement files.
 - **Unit (Juju)** — one instance (pod) of an application.
