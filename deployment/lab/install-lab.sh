@@ -34,7 +34,7 @@ for arg in "$@"; do
   case "$arg" in
     --charm-only) MODE=charm;;
     --notifications) NOTIFY_ONLY=1; MODE=charm;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0;;
+    -h|--help) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0;;
     *) fail "unknown option: $arg (see --help)";;
   esac
 done
