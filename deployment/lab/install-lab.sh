@@ -135,7 +135,8 @@ if ! juju status --format=json | grep -q "\"$APP\""; then
   juju deploy "$APP" --channel="$CONNECTOR_CHANNEL" --trust
 fi
 if ! juju show-secret smo-credentials >/dev/null 2>&1; then
-  tok=$(mktemp); chmod 600 "$tok"; printf '%s' "$SMO_TOKEN" > "$tok"
+  # the juju snap cannot read /tmp (private to each snap) or hidden files: use a plain file in $HOME
+  tok=$(mktemp "$HOME/smo-token.XXXXXX"); chmod 600 "$tok"; printf '%s' "$SMO_TOKEN" > "$tok"
   juju add-secret smo-credentials "token#file=$tok" >/dev/null
   rm -f "$tok"; unset SMO_TOKEN
 fi
@@ -144,7 +145,10 @@ SECRET_URI=$(juju secrets --format=json | python3 -c 'import json,sys
 d=json.load(sys.stdin); print(next(k for k,v in d.items() if v.get("label")=="smo-credentials" or v.get("name")=="smo-credentials"))')
 juju config "$APP" smo-url="$SMO_URL" source-id="$SMO_SOURCE_ID" credentials-secret="$SECRET_URI"
 for rel in prometheus-scrape grafana-dashboards loki-logging; do
-  juju integrate "$APP" "admin/cos.$rel" 2>/dev/null || true          # already integrated: fine
+  out=$(juju integrate "$APP" "admin/cos.$rel" 2>&1) || case "$out" in
+    *"already exists"*) ;;                                              # already integrated: fine
+    *) echo "warning: integrate with admin/cos.$rel failed: $out";;
+  esac
 done
 juju wait-for application "$APP" --timeout 15m --query='status=="active" || status=="blocked"'
 
