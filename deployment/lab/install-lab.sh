@@ -2,7 +2,8 @@
 # Kaldrivon SMO Observability - one-command lab install.
 #
 # Run INSIDE a fresh Ubuntu 24.04 VM (see docs/LAB-QUICKSTART.md for creating it with Multipass):
-#   bash install-lab.sh
+#   bash install-lab.sh                   full install; asks at the end whether to turn on live notifications
+#   bash install-lab.sh --notifications   only the notification step, on a lab that is already installed
 #
 # It installs Canonical Kubernetes, Juju and COS Lite, deploys the connector from Charmhub, connects it to COS and
 # to your management system, and asks you to confirm the system's certificate fingerprint. It asks three questions:
@@ -13,8 +14,11 @@
 # breaks. Lab use only: single node, edge channel of the connector.
 #
 # Environment overrides (optional):
+#   NOTIFICATIONS=y|n (skip the question), JOB_DN (where the PM jobs are created, default SubNetwork=DEMO),
 #   SMO_URL, SMO_SOURCE_ID, LB_IP (free address for the load balancer), K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
 set -euo pipefail
+NOTIFY_ONLY=""
+[ "${1:-}" = "--notifications" ] && NOTIFY_ONLY=1
 
 APP=kaldrivon-smo-observability-k8s
 JUJU_CHANNEL=${JUJU_CHANNEL:-3.6/stable}
@@ -46,6 +50,9 @@ fi
 [ "$LB_IP" != "$VM_IP" ] || fail "LB_IP must not be the VM's own address"
 echo "Load balancer address: $LB_IP (VM: $VM_IP). Override with LB_IP=<free address> if it is in use."
 
+if [ -n "$NOTIFY_ONLY" ] && [ -z "${SMO_URL:-}" ]; then
+  SMO_URL=$(juju config kaldrivon-smo-observability-k8s smo-url 2>/dev/null || true)
+fi
 if [ -z "${SMO_URL:-}" ]; then
   read -rp "Management system https address (e.g. https://192.168.1.50:8770): " SMO_URL
 fi
@@ -56,6 +63,7 @@ if ! juju show-secret smo-credentials >/dev/null 2>&1; then
   [ -n "$SMO_TOKEN" ] || fail "a token is needed"
 fi
 
+if [ -z "$NOTIFY_ONLY" ]; then
 # ------------------------------------------------------------------ 1. Canonical Kubernetes
 if ! have k8s; then
   say "Installing Canonical Kubernetes"
@@ -172,7 +180,109 @@ case "$ok" in
   *) echo "not trusted; run later: juju run $APP/leader trust-producer-certificate";;
 esac
 
-# ------------------------------------------------------------------ 6. Result
+fi   # end of the full install (steps 1-5)
+
+# ------------------------------------------------------------------ 6. Live notifications (optional)
+# Alarm notifications, notifyFileReady and PM streaming need: a certificate for the connector (self-signed lab CA),
+# an address the management system reaches (NodePort 30443 on the VM), a token with SUBSCRIBE rights, and the
+# management system trusting the lab CA (one import on its side). PM jobs are created only with an OPERATE token you
+# give here; the connector itself never creates them.
+NOTIFICATIONS=${NOTIFICATIONS:-}
+[ -n "$NOTIFY_ONLY" ] && NOTIFICATIONS=y
+if [ -z "$NOTIFICATIONS" ]; then
+  read -rp "Turn on live alarm notifications and PM streaming? [Y/n] " NOTIFICATIONS
+  NOTIFICATIONS=${NOTIFICATIONS:-y}
+fi
+case "$NOTIFICATIONS" in
+y|Y|yes)
+  juju switch "$CONTROLLER:admin/smo" >/dev/null
+  CB_PORT=30443
+  CB_URL="https://${VM_IP}:${CB_PORT}"
+
+  say "Token with SUBSCRIBE rights"
+  read -rsp "MiniSMO token that may subscribe (Enter keeps the current token): " SUB_TOKEN; echo
+  if [ -n "$SUB_TOKEN" ]; then
+    tok=$(mktemp "$HOME/smo-token.XXXXXX"); chmod 600 "$tok"; printf '%s' "$SUB_TOKEN" > "$tok"
+    juju update-secret smo-credentials "token#file=$tok" >/dev/null
+    rm -f "$tok"; unset SUB_TOKEN
+  fi
+
+  say "Certificate for the connector (lab CA)"
+  juju status --format=json | grep -q '"smo-ca"' || juju deploy self-signed-certificates smo-ca
+  out=$(juju integrate "$APP:certificates" smo-ca:certificates 2>&1) || case "$out" in
+    *"already exists"*) ;;
+    *) fail "integrate with the lab CA failed: $out";;
+  esac
+
+  say "Address the management system uses: $CB_URL"
+  sudo k8s kubectl -n smo apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Service
+metadata:
+  name: smo-callbacks
+  labels: {app.kubernetes.io/managed-by: install-lab}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/name: $APP}
+  ports:
+  - {name: https, port: 8443, targetPort: 8443, nodePort: $CB_PORT}
+EOF
+  juju config "$APP" callback-base-url="$CB_URL" fault-subscribe=true pm-subscribe=true pm-streaming=true
+  juju wait-for application smo-ca --timeout 10m --query='status=="active"' >/dev/null
+  juju wait-for application "$APP" --timeout 10m --query='status=="active"' >/dev/null || true
+
+  say "Lab CA for the management system"
+  juju run smo-ca/0 get-ca-certificate --format=json | python3 -c 'import json,sys
+d=json.load(sys.stdin); r=next(iter(d.values())).get("results",{})
+print(r.get("ca-certificate") or r.get("ca") or "")' > "$HOME/smo-lab-ca.pem"
+  grep -q "BEGIN CERTIFICATE" "$HOME/smo-lab-ca.pem" || fail "could not read the lab CA (juju run smo-ca/0 get-ca-certificate)"
+  openssl x509 -in "$HOME/smo-lab-ca.pem" -noout -subject -fingerprint -sha256 | sed 's/^/  /'
+
+  say "PM jobs on the management system (optional)"
+  read -rsp "MiniSMO OPERATE token to create the PM jobs (Enter to skip): " OP_TOKEN; echo
+  if [ -n "$OP_TOKEN" ]; then
+    JOB_DN=${JOB_DN:-SubNetwork=DEMO}
+    juju ssh --container connector "$APP/0" cat /etc/smo-observability/trusted-ca.pem > "$HOME/smo-ca.pem" 2>/dev/null || true
+    CAOPT=(--cacert "$HOME/smo-ca.pem"); [ -s "$HOME/smo-ca.pem" ] || CAOPT=()
+    TARGET=$(juju run "$APP/leader" show-stream-target --format=json | python3 -c 'import json,sys
+d=json.load(sys.stdin); print(next(iter(d.values())).get("results",{}).get("stream-target",""))')
+    for job in files stream; do
+      if [ "$job" = files ]; then rc='{"fileReportingPeriod":5}'; else rc="{\"streamTarget\":\"$TARGET\"}"; fi
+      code=$(curl -sS -o /tmp/job.out -w '%{http_code}' "${CAOPT[@]}" -X PUT \
+        -H "Authorization: Bearer $OP_TOKEN" -H "Content-Type: application/json" \
+        "$SMO_URL/3GPPManagement/ProvMnS/v1800/$JOB_DN/PerfMetricJob=cos-$job" \
+        -d "{\"attributes\":{\"administrativeState\":\"UNLOCKED\",\"jobId\":\"cos-$job\",\"performanceMetrics\":[\"*\"],\"granularityPeriod\":300,\"reportingCtrl\":$rc}}" || true)
+      echo "  PerfMetricJob=cos-$job under $JOB_DN: HTTP $code"
+      [ "$code" = 200 ] || [ "$code" = 201 ] || sed 's/^/    /' /tmp/job.out; echo
+    done
+    unset OP_TOKEN; rm -f /tmp/job.out
+  fi
+
+  echo
+  echo "One step on Windows (MiniSMO must trust the connector's lab certificate):"
+  echo "  1. In PowerShell:  multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem \$HOME\\Downloads\\"
+  echo "  2. In MiniSMO:     FCAPS > NF Security > Certificates > IMPORT CA..., trusted for notification receivers"
+  read -rp "Press Enter when the CA is imported in MiniSMO... " _
+  say "Waiting for the connector's subscriptions (up to 10 minutes)"
+  for _i in $(seq 1 60); do
+    subs=$(juju ssh --container connector "$APP/0" /charm/bin/pebble logs -n 2000 2>/dev/null \
+           | grep -o '"event":"subscription.created"[^}]*"interface":"[a-z0-9-]*"' | grep -o '"interface":"[a-z0-9-]*"' | sort -u || true)
+    if printf '%s' "$subs" | grep -q fault && printf '%s' "$subs" | grep -q file-data; then
+      echo "  alarm notifications: on"; echo "  notifyFileReady: on"
+      echo "  PM streaming: waiting for the stream job (first values after two periods, about 10 minutes)"
+      break
+    fi
+    sleep 10
+  done
+  printf '%s' "${subs:-}" | grep -q fault || {
+    echo "  Subscriptions not active yet. Check: the CA import in MiniSMO, the token's SUBSCRIBE rights, and that"
+    echo "  Windows reaches $CB_URL (PowerShell: Test-NetConnection $VM_IP -Port $CB_PORT)."
+    echo "  The connector keeps retrying; details: juju ssh --container connector $APP/0 /charm/bin/pebble logs -n 50"; }
+  ;;
+*) echo "Live notifications skipped (polling only). Later: bash install-lab.sh --notifications";;
+esac
+
+# ------------------------------------------------------------------ 7. Result
 say "Checking the connection"
 sleep 20
 juju run "$APP/0" check-connectivity || true

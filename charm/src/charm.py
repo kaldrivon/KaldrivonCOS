@@ -74,9 +74,21 @@ class SmoObservabilityCharm(ops.CharmBase):
 
     # ------------------------------------------------------------------ helpers
     def _cert_request(self) -> CertificateRequestAttributes:
+        """The notification server's certificate names the in-cluster service names and the host of
+        callback-base-url, because that is the address the management system connects to and checks."""
+        import ipaddress
         fqdn = socket.getfqdn()
         app = f"{self.app.name}.{self.model.name}.svc.cluster.local"
-        return CertificateRequestAttributes(common_name=self.app.name, sans_dns=sorted({fqdn, app}))
+        dns, ips = {fqdn, app}, set()
+        cb = str(self.config.get("callback-base-url") or "")
+        host = urlsplit(cb).hostname if cb.startswith("https://") else None
+        if host:
+            try:
+                ips.add(str(ipaddress.ip_address(host)))
+            except ValueError:
+                dns.add(host)
+        return CertificateRequestAttributes(common_name=self.app.name, sans_dns=frozenset(dns),
+                                            sans_ip=frozenset(ips) or None)
 
     def _problems(self) -> list[str]:
         c = self.config

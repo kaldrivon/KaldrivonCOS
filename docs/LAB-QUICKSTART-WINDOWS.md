@@ -195,12 +195,27 @@ juju config kaldrivon-smo-observability-k8s smo-url=https://<NEW_WINDOWS_IP>:877
 and check that MiniSMO's certificate still lists the new Windows address (step 5.5). To avoid this, run MiniSMO's
 northbound listener on an address that does not change (a fixed LAN address of the laptop) **(verify)**.
 
-## 10. Optional: live alarm notifications
+## 10. Optional: live notifications and PM streaming
 
-Polling works without this. For notifications, MiniSMO must reach the connector's HTTPS port inside the VM:
-follow section 8 of `LAB-QUICKSTART.md` (self-signed certificates operator, NodePort, `fault-subscribe=true`,
-`callback-base-url=https://<VM_IP>:<NODEPORT>`), and install the lab CA in the Windows certificate store that
-MiniSMO uses **(verify** MiniSMO's trust store on Windows).
+Polling works without this. The install script asks at the end; on a lab that is already installed run only this
+step:
+
+```bash
+bash install-lab.sh --notifications
+```
+
+It asks for a MiniSMO token that may subscribe (SUBSCRIBE rights; Enter keeps the current one) and, optionally, an
+OPERATE token to create the two PM jobs (5-minute files and a stream to the connector; the connector never creates
+jobs itself). It sets up a lab certificate for the connector, the address `https://<VM_IP>:30443` that MiniSMO uses,
+and turns on alarm notifications, notifyFileReady and PM streaming. One step is yours, on Windows:
+
+```powershell
+multipass transfer cos-lab:/home/ubuntu/smo-lab-ca.pem $HOME\Downloads\
+```
+
+then in MiniSMO: **FCAPS > NF Security > Certificates > IMPORT CA...**, trusted for *notification receivers*.
+Press Enter in the script; it waits until the subscriptions are active and says what is missing if they are not.
+If MiniSMO cannot reach the VM: `Test-NetConnection <VM_IP> -Port 30443` in PowerShell.
 
 ## 11. Remove everything
 

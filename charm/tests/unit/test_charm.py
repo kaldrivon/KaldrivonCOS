@@ -185,3 +185,15 @@ def test_streaming_secret_shared_and_rendered(tmp_path):
         f"https://10.0.0.5:30443/streaming/{secret_value}/StreamingDataReportingMnS/v1800")
     from smo_observability.configuration.settings import Settings
     Settings.model_validate(cfg)
+
+
+def test_certificate_names_the_callback_address(tmp_path):
+    s = secret()
+    st = testing.State(leader=True, containers={container(tmp_path)}, secrets={s},
+                       config={"smo-url": "https://smo.example:8770", "credentials-secret": s.id,
+                               "callback-base-url": "https://10.97.0.12:30443"})
+    c = ctx()
+    with c(c.on.update_status(), st) as mgr:
+        req = mgr.charm._cert_request()
+        assert req.sans_ip == {"10.97.0.12"}
+        assert any(n.endswith(".svc.cluster.local") for n in req.sans_dns)

@@ -20,6 +20,10 @@ First version.
   CLI `smo-observability fetch-certificate`.
 - Handbook draft 1: 26 chapters, walkthroughs, quick reference, glossary; single-file HTML and PDF editions
   (`tools/build_handbook.py`). Windows laptop lab guide.
+- The notification server's certificate also names the host of `callback-base-url`, so the management system can
+  verify it at that address.
+- `install-lab.sh` optional last step (or `--notifications`): lab CA, NodePort 30443, subscriptions and PM
+  streaming on, optional PM jobs with an OPERATE token.
 - `deployment/lab/install-lab.sh`: single-VM lab install (Canonical Kubernetes, Juju, COS Lite, connector).
 - PM files fetched as soon as they are announced: optional own notifyFileReady subscription (`pm_files.subscribe`,
   charm `pm-subscribe`).

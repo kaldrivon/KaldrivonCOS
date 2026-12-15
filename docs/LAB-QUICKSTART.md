@@ -175,6 +175,9 @@ Open Grafana (URL from step 5) → Dashboards → folder for the `smo` model →
 
 ## 8. Optional: live alarm notifications
 
+The install script does all of this with `bash install-lab.sh --notifications` (see `LAB-QUICKSTART-WINDOWS.md`
+section 10); the steps below are the manual equivalent.
+
 Needs a MiniSMO token allowed to subscribe (SUBSCRIBE scope from 0.7.2: read access plus its own subscriptions;
 OPERATE in 0.7.1), HTTPS on the connector, and MiniSMO trusting the connector's certificate.
 
