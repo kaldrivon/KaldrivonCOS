@@ -100,8 +100,12 @@ EOF
 # terraform apply is idempotent: on a re-run it only adds what is missing
 (cd "$HOME/cos" && terraform init -input=false -upgrade >/dev/null && \
   terraform apply -input=false -auto-approve -var="model=cos")
-juju wait-for model cos --timeout 40m \
-  --query='forEach(units, unit => unit.workload-status == "active")'
+say "Waiting for COS Lite to become active (watch progress in another shell: juju status -m cos --watch 5s)"
+if ! juju wait-for model cos --timeout 40m \
+     --query='forEach(units, unit => unit.workload-status == "active")'; then
+  echo "warning: not every COS unit is active after 40 minutes; continuing. Check: juju status -m cos"
+  juju status -m cos || true
+fi
 for offer in "prometheus:metrics-endpoint prometheus-scrape" "grafana:grafana-dashboard grafana-dashboards" \
              "loki:logging loki-logging"; do
   set -- $offer
