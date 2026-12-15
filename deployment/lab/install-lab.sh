@@ -142,7 +142,8 @@ if ! juju show-secret smo-credentials >/dev/null 2>&1; then
 fi
 juju grant-secret smo-credentials "$APP"
 SECRET_URI=$(juju secrets --format=json | python3 -c 'import json,sys
-d=json.load(sys.stdin); print(next(k for k,v in d.items() if v.get("label")=="smo-credentials" or v.get("name")=="smo-credentials"))')
+d=json.load(sys.stdin); k=next(k for k,v in d.items() if v.get("label")=="smo-credentials" or v.get("name")=="smo-credentials")
+print(k if k.startswith("secret:") else "secret:"+k)')                 # juju config wants the secret: URI form
 juju config "$APP" smo-url="$SMO_URL" source-id="$SMO_SOURCE_ID" credentials-secret="$SECRET_URI"
 for rel in prometheus-scrape grafana-dashboards loki-logging; do
   out=$(juju integrate "$APP" "admin/cos.$rel" 2>&1) || case "$out" in
