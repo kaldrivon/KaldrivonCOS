@@ -80,6 +80,19 @@ Same host and lab NF; database migrated in place from the 0.7.1 data folder. Evi
 | L30 | NF deletion notified / notifyAlarmListRebuilt accepted | FAIL (MiniSMO, GAP-16) | subscription with notifyAlarmListRebuilt refused with 400; connector falls back to the core types (PASS) |
 | L31 | Late clear counted as `late` | PASS | `result="late"` |
 
+## 2c. Retest of MiniSMO feature/0.7.2 commit e1246f8 (2026-12-15, unreleased)
+
+Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-e1246f8-live.md`. L29 and L30 now pass.
+
+| # | Test | Result | Evidence / note |
+|---|---|---|---|
+| L32 | Severity change notified (P12) | PASS | 2 notifyChangedAlarm (MAJOR → MINOR → MAJOR), `alarm.changed` reason `notification`, no reconcile correction |
+| L33 | NF deletion notified (P13) | PASS | 7 notifyClearedAlarm, active 7 → 0, no reconcile correction |
+| L34 | Subscription with notifyAlarmListRebuilt | PASS | accepted (201), no fallback needed |
+| L35 | Alarm ids after NF delete + re-add | PASS | new ids continue above the deleted ones (29, 30, …); raises delivered |
+| L36 | Raise and clear within one cycle | FAIL (MiniSMO, GAP-17); PASS after connector fix | clear arrived before the raise and the raise said CLEARED; alarm showed active until the next list read. Connector now treats it as the clear (unit test added) |
+| — | TMF642 AlarmAttributeValueChangeEvent on severity change | NOT EXECUTED | this run used the 3GPP interface only |
+
 ## 3. Not executed in this environment
 
 | Area | Status | Reason |
@@ -103,5 +116,5 @@ Larger networks are not measured; series count is bounded by `cardinality.max_pm
    `measObjLdn` values are not DNs (`interface eth0`) (GAP-12).
 3. Fault notifications carry no `objectInstance`; the connector re-reads the list to learn the object (GAP-13).
 4. Subscribing needs an OPERATE token, which also allows acknowledging and clearing (GAP-02).
-5. TMF642 `id` is a number instead of a string (GAP-14).
+5. ~~TMF642 `id` is a number instead of a string (GAP-14).~~ Withdrawn: TMF642 v4.0.0 defines it as an integer.
 6. Bug: raise events are not published after the newest alarm rows are deleted (see L19). Reported.

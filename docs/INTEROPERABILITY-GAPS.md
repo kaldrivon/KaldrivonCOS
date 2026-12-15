@@ -16,8 +16,10 @@ meanwhile. Proposals for MiniSMO are in `MINISMO-STANDARDS-ENHANCEMENT-PROPOSALS
 | GAP-11 fileLocation vs certificate | resolved (own northbound certificate with that address) | yes (L26) | `allowed_file_hosts` instead of `rewrite_file_hosts` |
 | GAP-12 measurement names | mostly resolved: O-RAN identifiers, object RDNs; `.min/.max/.latest` suffixes are MiniSMO's own; interface counters stay IETF YANG paths | yes (L27) | none needed |
 | GAP-13 objectInstance in notifications | resolved | yes (L22) | no extra list read |
-| GAP-14 TMF642 id is a number | open | yes | converts to string |
-| GAP-15, GAP-16 | new, see below | yes | reconciliation covers them |
+| GAP-14 TMF642 id is a number | withdrawn: TMF642 v4.0.0 defines `Alarm.id` as an integer, so MiniSMO is correct | n/a | accepts numbers and strings |
+| GAP-15 severity changes not notified | resolved in e1246f8 (notifyChangedAlarm) | yes (L32) | none needed |
+| GAP-16 NF deletion silent | resolved in e1246f8 (one notifyClearedAlarm per alarm; notifyAlarmListRebuilt accepted) | yes (L33, L34) | none needed |
+| GAP-17 notification body built at send time | open, found in e1246f8 testing | yes (L36) | treats a raise that says CLEARED as the clear |
 
 ## GAP-01 — No standard enumeration of managed elements over ProvMnS
 ProvMnS reads in 0.7.1 need a DN that already names an NF (`ManagedElement=<MO ID>`). A `GET` of a SubNetwork or
@@ -108,9 +110,10 @@ additionalText, but no objectInstance, and `href` points at the alarm resource. 
 on its managed object without re-reading the list.
 **Connector meanwhile:** an accepted notification without objectInstance triggers an immediate list read.
 
-### GAP-14 — TMF642 `id` is a number
-MiniSMO's TMF642 Alarm `id` is a JSON number (`"id": 7`); TMF642 / TMF630 define resource ids as strings.
-**Connector meanwhile:** converts to string. Minor; strict consumers generated from the OpenAPI may reject it.
+### GAP-14 — TMF642 `id` is a number (withdrawn)
+Raised in error. The TMF642 v4.0.0 OpenAPI (tmforum-apis/TMF642_AlarmManagement) defines `Alarm.id` as an
+integer, so MiniSMO's `"id": 7` follows v4. TMF642 v5 uses strings. The connector accepts both and stores the id
+as a string internally.
 
 ### Note — implementation bug found during live tests (not a standards gap)
 Raise events (ALARM_RAISED → notifyNewAlarm / AlarmCreateEvent) stop after the newest alarm rows are deleted
@@ -120,12 +123,12 @@ The connector stays correct through reconciliation.
 
 ## Found during live testing of 0.7.2 (2026-12-13)
 
-### GAP-15 — Severity changes are not notified
+### GAP-15 — Severity changes are not notified (resolved in e1246f8)
 An alarm whose severity changes (MAJOR → MINOR → CRITICAL in the test) produces no notifyChangedAlarm, although the
 subscription filter accepts that type. TS 28.532 defines notifyChangedAlarm for changes of perceivedSeverity.
 **Connector meanwhile:** the next list read applies the change (`alarm.changed`, reason `reconciled`).
 
-### GAP-16 — Deleting an NF removes its alarms silently
+### GAP-16 — Deleting an NF removes its alarms silently (resolved in e1246f8)
 The alarm rows of a deleted NF disappear without notifyClearedAlarm or notifyAlarmListRebuilt, and the subscription
 filter rejects notifyAlarmListRebuilt (`BAD_VALUE`). Consumers that rely on notifications keep those alarms
 forever. TS 28.532 offers notifyAlarmListRebuilt for exactly this.
@@ -136,3 +139,14 @@ types when the producer refuses it.
 MiniSMO creates notifications on its engine cycle, about 2 s after the change. A poll that lands in between sees
 the change first; the connector then counts the notification as `late` (not `duplicate`) and writes no second
 lifecycle event.
+
+## Found during live testing of e1246f8 (2026-12-15)
+
+### GAP-17 — Notification body reflects the alarm at send time, not at the event
+When an alarm is raised and cleared within one engine cycle, MiniSMO sends notifyClearedAlarm first and then a
+notifyNewAlarm whose body already says `perceivedSeverity: CLEARED`, with an `eventTime` later than the clear. The
+body is read from the current alarm row when the notification is sent (`ops/mns.py`, `convert`), not from the
+event. TS 28.532 notifications describe the change that happened, in the order it happened.
+**Connector meanwhile:** a notifyNewAlarm or notifyChangedAlarm that says CLEARED never creates an active alarm; it
+counts as the clear, or as `out_of_order` when the clear has already arrived. Before this fix the alarm was shown
+as active for one poll interval (L36).

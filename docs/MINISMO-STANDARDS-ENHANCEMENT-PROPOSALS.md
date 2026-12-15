@@ -26,8 +26,10 @@ Number is set. The `.min` / `.max` / `.latest` statistic suffixes in P4 are Mini
 
 | # | Missing | Standard | Recommended | Effort | Test |
 |---|---|---|---|---|---|
-| P11 | TMF642 `id` as a string (GAP-14) | TMF642 v4 / TMF630: resource ids are strings | Serialise `id` (and ids in events) as strings | Low | schema-validate `GET /alarm` against the TMF642 OpenAPI |
-| P12 | notifyChangedAlarm on perceivedSeverity changes (GAP-15) | TS 28.532 notifyChangedAlarm | Publish an alarm-changed event when severity (or other notified attributes) change, mapped to notifyChangedAlarm / TMF642 AlarmAttributeValueChangeEvent | Low | raise MAJOR, change to MINOR, expect one notifyChangedAlarm |
-| P13 | Notify consumers when alarms are removed with an NF (GAP-16) | TS 28.532 notifyAlarmListRebuilt (or notifyClearedAlarm per alarm) | Send notifyClearedAlarm per removed alarm or one notifyAlarmListRebuilt; accept notifyAlarmListRebuilt in subscription filters | Low | subscribe, delete NF, expect clears or a rebuilt notification |
+| P11 | ~~TMF642 `id` as a string (GAP-14)~~ | Withdrawn: TMF642 v4.0.0 defines `Alarm.id` as an integer | No change; MiniSMO added a `?id=` filter (N87) | — | — |
+| P12 | **Implemented e1246f8, verified (L32).** notifyChangedAlarm on perceivedSeverity changes (GAP-15) | TS 28.532 notifyChangedAlarm | Publish an alarm-changed event when severity (or other notified attributes) change, mapped to notifyChangedAlarm / TMF642 AlarmAttributeValueChangeEvent | Low | raise MAJOR, change to MINOR, expect one notifyChangedAlarm |
+| P13 | **Implemented e1246f8, verified (L33, L34).** Notify consumers when alarms are removed with an NF (GAP-16) | TS 28.532 notifyAlarmListRebuilt (or notifyClearedAlarm per alarm) | Send notifyClearedAlarm per removed alarm or one notifyAlarmListRebuilt; accept notifyAlarmListRebuilt in subscription filters | Low | subscribe, delete NF, expect clears or a rebuilt notification |
+
+| P14 | Build each notification from the event, not from the current alarm row (GAP-17) | TS 28.532 notifications report the change in the order it happened | Carry the alarm record in the event (as N89 already does for removals) and send notifications in event order | Low | raise and clear within one cycle; expect notifyNewAlarm (with the raised severity) before notifyClearedAlarm |
 
 Explicitly not recommended: any MiniSMO-specific observability REST API (`/api/v1/observability/…` or similar).

@@ -12,7 +12,7 @@
 
 - Heartbeat supervision (TS 28.622 HeartbeatControl) for SUBSCRIBE-scope consumers: needs an own-object PUT path in
   the write guard.
-- Re-test when MiniSMO answers P11–P13.
+- Re-test TMF642 AlarmAttributeValueChangeEvent and P14 (GAP-17) when MiniSMO answers.
 
 ## 0.2
 

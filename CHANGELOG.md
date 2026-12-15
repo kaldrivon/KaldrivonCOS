@@ -13,6 +13,7 @@ First version.
 - Juju charm `kaldrivon-smo-observability-k8s`, published on Charmhub by the release workflow (prometheus_scrape, grafana_dashboard, loki_push_api, tls-certificates).
 - Ubuntu rock and Dockerfile; plain Kubernetes manifests.
 - TM Forum TMF642 as an alternative alarm source (list + own hub subscription), live-tested.
+- A raise or change notification that already reports CLEARED is applied as the clear, never shown as an active alarm.
 - OAuth 2.0 client credentials grant (RFC 6749 4.4) with token caching and refresh.
 - Hashes in `requirements.lock`, CycloneDX SBOM, both checked in CI.
 - Inventory from one scoped ProvMnS read of SubNetwork / MeContext DNs; coordinates from TMF639 `place`;

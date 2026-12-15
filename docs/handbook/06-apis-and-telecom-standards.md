@@ -218,8 +218,8 @@ Each member maps to a field of the connector's `Alarm` (`models/alarm.py`, `from
 
 Same fact, different information model: lower-camel-case enumerations, `alarmedObject` instead of
 `objectInstance`, a `state` attribute. The TMF642 adapter (`adapters/tmforum/tmf642.py`, `to_alarm`) maps it into
-the same `Alarm`, so everything downstream is identical. (The numeric `id` is a small deviation: TMF defines
-strings, GAP-14.)
+the same `Alarm`, so everything downstream is identical. (The `id` is a number in TMF642 v4 and a string in v5;
+the adapter accepts both.)
 
 **6. Without a token.**
 

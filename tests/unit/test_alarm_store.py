@@ -76,3 +76,18 @@ def test_managed_element_label():
     assert managed_element("SubNetwork=1,ManagedElement=A,GNBDUFunction=1") == "SubNetwork=1,ManagedElement=A"
     assert managed_element("OCloud=7") == "OCloud=7"
     assert managed_element("") == "unknown"
+
+
+def test_raise_carrying_cleared_severity_never_activates():
+    # Seen live (MiniSMO e1246f8): clear delivered first, then a notifyNewAlarm whose body already says CLEARED.
+    s, ev = store()
+    s.reconcile([])
+    ev.clear()
+    assert s.notify(*n("29", "notifyClearedAlarm", T0 + timedelta(seconds=1), perceivedSeverity="CLEARED")) == "accepted"
+    assert s.notify(*n("29", "notifyNewAlarm", T0 + timedelta(seconds=2), perceivedSeverity="CLEARED")) == "out_of_order"
+    assert "29" not in s.active and ev == [("cleared", "29", "notification")]
+    # without an earlier clear, the CLEARED raise counts as the clear itself
+    s.reconcile([mk("30")])
+    ev.clear()
+    assert s.notify(*n("30", "notifyChangedAlarm", T0 + timedelta(seconds=3), perceivedSeverity="CLEARED")) == "accepted"
+    assert "30" not in s.active and ev == [("cleared", "30", "notification")]

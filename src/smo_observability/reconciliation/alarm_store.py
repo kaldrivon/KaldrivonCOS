@@ -123,6 +123,14 @@ class AlarmStore:
             self.stats["accepted"] += 1
             self._fire("cleared", cur, "notification")
             return "accepted"
+        if ntype in ("notifyNewAlarm", "notifyChangedAlarm") and \
+                str(body.get("perceivedSeverity") or "").upper() == "CLEARED":
+            # A raise or change that already says CLEARED is never an active alarm (seen when a producer builds the
+            # body from current state after the alarm cleared). It counts as the clear, or as stale if we have one.
+            if aid in self._cleared:
+                self.stats["out_of_order"] += 1
+                return "out_of_order"
+            return self.notify("notifyClearedAlarm", {**body, "notificationId": None})
         if aid in self._cleared and etime <= self._cleared[aid]:
             self.stats["out_of_order"] += 1          # late raise/change of an alarm we already saw cleared
             return "out_of_order"
