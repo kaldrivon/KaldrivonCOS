@@ -50,8 +50,8 @@ fi
 if ! have k8s; then
   say "Installing Canonical Kubernetes"
   if [ -z "${K8S_CHANNEL:-}" ]; then
-    # newest <N>-classic/stable track that snap lists
-    K8S_CHANNEL=$(snap info k8s | awk '/^ +[0-9.]+-classic\/stable:/ {gsub(":","",$1); print $1}' | sort -V | tail -1)
+    # newest <N>-classic/stable track that has a release ("--" or "^" means nothing published there yet)
+    K8S_CHANNEL=$(snap info k8s | awk '/^ +[0-9.]+-classic\/stable:/ && $2 != "--" && $2 != "^" {gsub(":","",$1); print $1}' | sort -V | tail -1)
     [ -n "$K8S_CHANNEL" ] || fail "could not find a k8s classic/stable channel; set K8S_CHANNEL"
   fi
   sudo snap install k8s --classic --channel="$K8S_CHANNEL"

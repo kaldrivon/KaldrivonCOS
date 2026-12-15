@@ -15,7 +15,7 @@ real output from a running cluster is still to be added (marked "not yet capture
 18 and 20 are conceptual and cite Canonical's documentation. Progress: [`DOCUMENTATION_PROGRESS.md`](../../DOCUMENTATION_PROGRESS.md).
 
 Editions: Markdown (this folder), single-file HTML and PDF built with `python tools/build_handbook.py`
-(output in `docs/handbook/dist/`).
+(output goes to a dist folder next to the chapters; it is not committed).
 
 | # | Chapter |
 |---|---|
