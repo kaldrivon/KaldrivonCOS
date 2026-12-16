@@ -96,9 +96,33 @@ data bags. Writing that protocol by hand is error-prone, so Canonical publishes 
 | `grafana_dashboard` | `GrafanaDashboardProvider`: ships the dashboards (and optional dashboard 21) |
 | `loki_push_api` v1 | `LogForwarder`: Pebble forwards the workload's output to Loki |
 | `tls_certificates` v4 | `TLSCertificatesRequiresV4`: requests a certificate for the notification port |
+| (none: about 40 lines in the charm) | `receive-ca-cert` (certificate_transfer): receives CAs to trust for log forwarding |
 
 COS adds Juju topology labels (`juju_model`, `juju_application`, `juju_unit`) to everything it receives, so several
 connectors in several models never mix.
+
+### Reading a relation without a library: `receive-ca-cert`
+
+The `certificate_transfer` interface is simple enough to read directly, and doing so shows how relation data works.
+The provider (COS's `ca` charm) writes either, in version 1, a JSON list under `certificates` in its **application**
+data bag, or, in version 0, `ca` and `chain` in each **unit** data bag. It chooses version 1 when the requirer's
+application data says `version: "1"`. The charm therefore:
+
+1. as leader, writes `version: "1"` into its own application data bag on the relation;
+2. reads the provider's application data (`rel.data[rel.app]`) and every unit's data (`rel.data[unit]`), accepting
+   both versions;
+3. keeps only values that contain a PEM certificate, and writes them to `/etc/ssl/certs/kaldrivon-receive-ca.pem` in
+   the workload container.
+
+The interesting part is *when*. Pebble's log forwarding is set up by the `LogForwarder` library on `pebble-ready`, and
+Pebble reads the trusted certificates only once. So the charm observes `pebble-ready` for the CA **before** it creates
+`LogForwarder`: ops calls observers in the order they were registered, so on a fresh container the CA is on disk before
+any log target exists. If the CA arrives later, while forwarding already runs, the charm restarts the workload
+container once (it sends SIGTERM to Pebble, process 1; Kubernetes starts the container again and Juju sends a new
+`pebble-ready`). In the user's lab that showed as `RESTARTS 1` on the pod and the end of the "Cannot flush logs"
+errors (chapter 17). The three state tests for this are in `charm/tests/unit/test_charm.py`
+(`test_receive_ca_*`): written before forwarding without a restart, late arrival with exactly one restart and none
+for the same CA again, and removal when the relation goes.
 
 ## 12.7 Actions
 
@@ -130,8 +154,9 @@ into a Juju secret instead.
 `ops.testing` (formerly Scenario) runs the charm against a simulated model. A test describes the state before, fires
 one event and checks the state after; files the charm pushes land in a temporary folder through a container mount,
 and commands it runs in the workload are answered by `testing.Exec` entries. See chapter 22, section 22.7, for a
-full example. Eleven charm tests cover blocked states, rendering, TLS, OAuth, TMF642, `smo-url` and the trust
-action.
+full example. Sixteen charm tests cover blocked states, rendering, TLS, OAuth, TMF642, `smo-url`, the trust action, the stream
+secret and the received CA. `ops.testing` also records the commands the charm ran in the container
+(`ctx.exec_history`), which is how the tests check that the one-time restart happens exactly when it should.
 
 ## 12.10 Pack and publish
 
@@ -143,7 +168,17 @@ charmcraft upload-resource kaldrivon-smo-observability-k8s connector-image --ima
 charmcraft release kaldrivon-smo-observability-k8s --revision=<N> --channel=latest/edge --resource=connector-image:<M>
 ```
 
-In this repository the release workflow does all of it (chapter 22). Deploy:
+In this repository the release workflow does all of it (chapter 22), and the `promote` workflow moves a tested
+revision to another channel. Two lessons from publishing this charm:
+
+- **The entry point must be executable.** Juju runs the charm's entry file, `charm/src/charm.py`, directly. Revision 4 had lost the executable bit in
+  Git, and every unit failed its `install` hook with "Permission denied". CI and the release workflow now check
+  `test -x charm/src/charm.py`. Git records the bit: `git update-index --chmod=+x charm/src/charm.py`.
+- **Binary Python packages.** Some dependencies (`pydantic-core`, `cryptography`) are compiled; building them from
+  source in the packing environment failed. `charm-binary-python-packages` in `charmcraft.yaml` lets charmcraft use
+  their prebuilt wheels.
+
+Deploy:
 `juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust` (`--trust` lets the charm manage the
 Lease used for active-standby).
 
@@ -153,6 +188,9 @@ Lease used for active-standby).
    which line in `_problems()` produces it?
 2. Add an action `show-trusted-certificate` that returns the stored fingerprint and URL. Write its state test.
 3. Explain why `_reconcile` returns early, without changing anything, when `_problems()` is not empty.
+4. Why does the charm observe `pebble-ready` for the received CA before creating `LogForwarder`? What would go wrong
+   the other way round?
+5. Write the `ops.testing` state for a `receive-ca-cert` relation in version 0 format.
 
 ## 12.12 Summary
 

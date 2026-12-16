@@ -169,6 +169,35 @@ The connector also listens:
 Constant-time comparison matters because a normal `==` stops at the first different character, and the time it takes
 leaks how many characters were right.
 
+### The other direction: how the management system trusts the connector
+
+For notifications and streams, MiniSMO is the TLS client and the connector the server. MiniSMO must trust the
+connector's certificate, which in the lab is issued by a lab CA (`smo-ca`, the `self-signed-certificates` charm) for
+the address MiniSMO connects to (`https://<VM_IP>:30443`; the charm puts that address into the certificate request).
+Two ways were tested:
+
+| Way | How | Survives certificate renewal | Tested |
+|---|---|---|---|
+| Import the CA | MiniSMO: FCAPS > NF Security > Certificates > IMPORT CA..., purpose "notification receivers" | yes: any certificate from that CA is trusted | lab, revision 8 |
+| Confirm on first use | MiniSMO lists the receiver with subject, names, issuer, expiry and SHA-256 fingerprint; you compare and press TRUST... | no: a renewed certificate must be confirmed again | development, MiniSMO 5dfe896 |
+
+Confirmation on first use is safe only because of two rules MiniSMO keeps: nothing is sent to the receiver until a
+person confirms, and the host name check stays on (a certificate that does not name the address is shown without a
+TRUST button). In the development test, a confirmation without the explicit confirm flag and one with a wrong
+fingerprint were both refused.
+
+A detail worth knowing: when the trusted certificate is a **leaf** (not a CA), an OpenSSL client must be told to
+accept a chain that ends at a non-root certificate (the "partial chain" flag). Python 3.13 sets that flag by default;
+Python 3.12 does not. Tested with the connector's kind of certificate (a leaf issued by a test CA): with the flag,
+3.12.3 / OpenSSL 3.0.13 verified it; without the flag it failed; a wrong host name failed either way. The connector's
+own `trust-producer-certificate` relies on the same flag in the other direction (`security/http.py`).
+
+### Trust inside COS: the received CA
+
+The connector also *pushes* logs to Loki. When COS's addresses are served over HTTPS with a private CA, the workload
+container must trust that CA, and it receives it through the standard `certificate_transfer` interface
+(`receive-ca-cert`, chapters 12 and 17). Only certificates are transferred, never keys.
+
 ## 21.8 Supply chain
 
 - `requirements.lock`: every package, every version, every file hash. `pip install --require-hashes` refuses
