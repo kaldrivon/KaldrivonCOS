@@ -311,20 +311,25 @@ def geography() -> D:
                                              "renameByName": {"Value #B": "critical+major"}}}]
     d.panel("geomap", "Network functions", [
         inst('max by (nf, name, latitude, longitude) (smo_managed_element_location{source=~"$source"})'),
-        inst('sum by (nf) (smo_alarms_active_by_nf{source=~"$source",severity=~"CRITICAL|MAJOR"})')],
+        # 0 for NFs without critical/major alarms: a marker whose colour value is missing is drawn without a dot
+        inst('sum by (nf) (smo_alarms_active_by_nf{source=~"$source",severity=~"CRITICAL|MAJOR"}) '
+             'or on(nf) (0 * max by (nf) (smo_managed_element_location{source=~"$source"}))')],
         w=24, h=14, transformations=geo_tf,
         thresholds=[{"color": "green", "value": None}, {"color": "#FF780A", "value": 1}, {"color": "#C4162A", "value": 3}],
-        options={"view": {"id": "fit", "lat": 0, "lon": 0, "zoom": 2}, "controls": {"showZoom": True, "mouseWheelZoom": True},
+        options={"view": {"id": "fit", "lat": 0, "lon": 0, "zoom": 2, "padding": 15, "maxZoom": 12},  # one site: no blurry zoom
+                 "controls": {"showZoom": True, "mouseWheelZoom": True},
                  "basemap": {"type": "osm-standard", "name": "OpenStreetMap"},
                  "layers": [{"type": "markers", "name": "NFs", "location": {"mode": "coords", "latitude": "latitude",
                                                                             "longitude": "longitude"},
                              "config": {"showLegend": True, "style": {
-                                 "size": {"fixed": 8}, "color": {"field": "critical+major", "fixed": "green"},
+                                 "size": {"fixed": 12}, "symbol": {"fixed": "img/icons/marker/circle.svg", "mode": "fixed"},
+                                 "opacity": 0.9, "color": {"field": "critical+major", "fixed": "green"},
                                  "text": {"field": "name", "mode": "field"},
                                  "textConfig": {"fontSize": 11, "offsetY": -14}}},
                              "tooltip": True}],
                  "tooltip": {"mode": "details"}},
-        description="Marker colour: green none, orange 1-2, red 3 or more critical/major alarms (example thresholds).")
+        description="Marker colour: green none, orange 1-2, red 3 or more critical/major alarms (example thresholds). "
+                    "NFs at the same site share one dot; zoom in or hover for each name.")
     d.panel("stat", "NFs with coordinates", [q('count(smo_managed_element_location{source=~"$source"}) or vector(0)')], w=12, h=4)
     d.panel("stat", "NFs without coordinates", [q('count(smo_managed_element_info{source=~"$source"} unless on(nf) '
                                                   'smo_managed_element_location) or vector(0)')], w=12, h=4,

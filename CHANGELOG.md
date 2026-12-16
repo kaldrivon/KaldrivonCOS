@@ -39,6 +39,8 @@ First version.
 - Geographic dashboard: NF coordinates are also read when the inventory gives them inside the NF's site
   (TMF639 place as a GeographicSite with a GeographicLocation point), which is how MiniSMO reports NFs that have
   both a site and a location.
+- Geographic dashboard: every NF with coordinates gets a dot (NFs without critical or major alarms showed only
+  their name), larger markers, and no blurry zoom when all NFs are at one site.
 - Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
   (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
