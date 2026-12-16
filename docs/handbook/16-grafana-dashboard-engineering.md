@@ -85,16 +85,30 @@ The charm's `GrafanaDashboardProvider` sends the JSON over the `grafana-dashboar
 provisions them into a folder for the model. Optional dashboard 21 is added only when `cross-domain-dashboard=true`,
 because it needs node-exporter and kube-state-metrics in the same Prometheus.
 
-**Not yet verified:** the dashboards have not been rendered in a running COS Grafana. The lab run will check
-layout, units and empty states and add screenshots here.
+## 16.7 What the first rendering in COS taught
 
-## 16.7 Exercises
+The dashboards were first rendered in a real COS Grafana in the user's lab on 2026-12-15. Code review had passed all of
+them; the screen found five problems no test had:
+
+| Seen | Cause | Fix |
+|---|---|---|
+| bar gauges "active alarms per severity" showed 0 while MiniSMO had alarms | instant queries in **table** format: a bar gauge then shows one value, not one bar per series | time-series format (`inst_series()` in the generator) |
+| "New alarms (1 h)" showed 21.4 | `increase()` extrapolates to the window edges, so counts are not whole numbers | `round()` around hourly and daily counts |
+| geographic map tiles read "API KEY REQUIRED" | Grafana's default base map provider needs a key | OpenStreetMap base layer |
+| inventory table full of `instance`, `job`, `juju_*` columns | every Prometheus label becomes a column | the table excludes them |
+| alarm log and "most frequent problems" said "No data" | not a dashboard bug: logs were not reaching Loki (chapter 17) | `receive-ca-cert` relation |
+
+Two lessons for anyone writing dashboards as code: render every dashboard against real data before calling it done,
+and treat "No data" as a symptom to explain, not a state to accept. "Mean time to acknowledge: No data" in dashboard
+03 is the correct state in a lab where nobody acknowledges alarms; "No data" in a log panel was a fault.
+
+## 16.8 Exercises
 
 1. Add a stat "Late notifications (1 h)" to dashboard 19 using `smo_notifications_received_total{result="late"}`.
 2. Why does the overview use `or vector(0)` for "Operationally disabled" but not for the alarm counts?
 3. Change the freshness thresholds to match a 5-minute PM interval. Where is that value defined?
 
-## 16.8 Summary
+## 16.9 Summary
 
 Dashboards are code: generated, checked against the exported metrics, delivered by the charm. They name their
 sources, keep severity colours consistent, and never show missing data as healthy.

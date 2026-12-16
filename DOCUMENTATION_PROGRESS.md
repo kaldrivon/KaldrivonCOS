@@ -1,6 +1,6 @@
 # Documentation progress
 
-Updated: 2026-12-15 (session 4). The handbook is not complete until every row is DONE and the HTML/PDF editions
+Updated: 2026-12-16 (session 5). The handbook is not complete until every row is DONE and the HTML/PDF editions
 are built and checked.
 
 ## Reference documentation (docs/)
@@ -24,20 +24,20 @@ are built and checked.
 | 7 | The connector's internal software architecture | DRAFT 1 | code | 2745 |
 | 8 | Containers and OCI images | DRAFT 1 | code; rock build from CI | 714 |
 | 9 | Kubernetes from the beginning | DRAFT 1 | manifests | 751 |
-| 10 | Canonical Kubernetes | DRAFT 1 | commands; lab output to add | 526 |
-| 11 | Juju from zero | DRAFT 1 | commands; lab output to add | 584 |
+| 10 | Canonical Kubernetes | DRAFT 2 | lab output (LB incident, NodePort) | 1833 |
+| 11 | Juju from zero | DRAFT 2 | lab output (status, actions, hook failure) | 3371 |
 | 12 | Developing a Juju charm | DRAFT 1 | code, state tests | 1266 |
-| 13 | Understanding Pebble | DRAFT 1 | code; lab output to add | 759 |
-| 14 | Canonical Observability Stack | DRAFT 1 | commands; lab output to add | 587 |
+| 13 | Understanding Pebble | DRAFT 2 | code; lab output | 1075 |
+| 14 | Canonical Observability Stack | DRAFT 2 | lab output; HTTPS and CA | 1190 |
 | 15 | Prometheus and OpenMetrics | DRAFT 1 | code + live counters | 919 |
-| 16 | Grafana dashboard engineering | DRAFT 1 | code; rendering not verified | 808 |
-| 17 | Loki, events and logs | DRAFT 1 | live events; LogQL not run | 699 |
+| 16 | Grafana dashboard engineering | DRAFT 2 | code; rendered in the lab | 1035 |
+| 17 | Loki, events and logs | DRAFT 2 | lab: labels, Explore, TLS fault | 1087 |
 | 18 | Ceph and distributed storage | DRAFT 1 | conceptual, cited | 530 |
 | 19 | High availability and redundancy | DRAFT 1 | code + live | 2035 |
 | 20 | Canonical OpenStack and Sunbeam | DRAFT 1 | conceptual, cited | 529 |
 | 21 | Security and identity | DRAFT 1 | code + live | 1797 |
 | 22 | Testing and software delivery | DRAFT 1 | code + CI | 1624 |
-| 23 | Complete laboratory installation | DRAFT 1 | profile 3 live; 1-2 scripted | 664 |
+| 23 | Complete laboratory installation | DRAFT 2 | profile 2 run end to end; profile 3 live | 2424 |
 | 24 | Day-two operations and troubleshooting | DRAFT 1 | code + live | 737 |
 | 25 | Extending the application independently | DRAFT 1 | code + git history | 1384 |
 | 26 | Customer architecture and technical interviews | DRAFT 1 | synthesis | 2176 |
@@ -47,7 +47,7 @@ are built and checked.
 | — | HTML edition (single file, offline, search, dark mode) | BUILT | `python tools/build_handbook.py` | |
 | — | PDF edition | BUILT (A4, about 90 pages) | wkhtmltopdf from the print HTML | |
 
-Total: about 33k words. This is a complete first draft, **not** the 250-400 page target of the original plan:
+Total: about 40k words. This is a complete first draft, **not** the 250-400 page target of the original plan:
 the target needs roughly three times the text. Planned expansion, in order:
 
 1. Run the lab (Windows or Mint profile) and replace every "not yet captured" / "(verify)" with real output and

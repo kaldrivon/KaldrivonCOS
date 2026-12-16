@@ -71,7 +71,9 @@ juju run -m cos grafana/leader get-admin-password
 
 ## 14.3 Offers and cross-model relations
 
-COS lives in its own model; the connector in another. A **cross-model relation** needs an **offer** on the COS side:
+COS lives in its own model; the connector in another. A **cross-model relation** needs an **offer** on the COS side.
+The lab script creates these offers if they are missing and then finds them by interface
+(`juju find-offers --interface prometheus_scrape`, and so on), because offer names differ between COS versions:
 
 ```bash
 juju offer cos.prometheus:metrics-endpoint prometheus-scrape
@@ -104,21 +106,59 @@ logs and alert expressions, so many applications in many models never mix.
 | Do logs arrive? | Grafana > Explore > Loki: `{juju_application="kaldrivon-smo-observability-k8s"}` |
 | Is the relation there? | `juju status --relations -m smo` |
 
-**Not yet captured:** real output of these checks. The development environment had no cluster; the lab run will
-add `juju status` output and screenshots here.
+In the user's lab (2026-12-16) the connector's model showed the three consumed offers as active:
 
-## 14.5 Sizing
+```text
+SAAS                Status  Store  URL
+grafana-dashboards  active  lab    admin/cos.grafana-dashboards
+loki-logging        active  lab    admin/cos.loki-logging
+prometheus-scrape   active  lab    admin/cos.prometheus-scrape
+```
+
+`active` here only says the offer is usable. It does not prove data flows: the Loki offer was `active` the whole
+morning while no log line arrived (14.5). Check each row of the table above, not only `juju status`.
+
+## 14.5 HTTPS for the COS web pages, and what it changes
+
+COS Lite's Terraform module with `internal_tls = true` encrypts traffic *between* the COS charms. The addresses your
+browser uses go through Traefik, which needs its own certificate. The lab gives it one from COS's own CA charm
+(`ca`, a `self-signed-certificates` application):
+
+```bash
+juju integrate -m cos traefik:certificates ca:certificates
+juju run -m cos ca/0 get-ca-certificate        # the CA to trust on your laptop
+```
+
+On Windows the lab script's hint imports that CA into the current user's trusted roots
+(`Import-Certificate ... -CertStoreLocation Cert:\CurrentUser\Root`); after that Grafana opened at
+`https://10.97.0.240/cos-grafana` with no browser warning (lab, revision 8).
+
+The side effect: COS hands out the *same* Traefik addresses to charms over relations. Loki's push address became
+`https://10.97.0.240/cos-loki-0/loki/api/v1/push`, signed by that private CA, and every client pushing logs must trust
+it too. The connector's Pebble did not, so logs stopped (chapter 17). Charms receive a CA through the
+`certificate_transfer` interface:
+
+```bash
+juju offer cos.ca:send-ca-cert cos-ca
+juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+```
+
+Rule of thumb: whenever you turn on TLS for COS's ingress, give every log-pushing charm the CA in the same change.
+Prometheus scraping is unaffected because Prometheus pulls; Grafana reading dashboards is unaffected because the
+dashboards travel as relation data.
+
+## 14.6 Sizing
 
 Canonical's sandbox minimum for COS Lite is about 4 CPU, 8 GB RAM and 40 GB disk. The connector adds about 60 MB of
 memory (measured: 53 MB RSS) and a few hundred to a few thousand series per SMO, depending on PM.
 
-## 14.6 Exercises
+## 14.7 Exercises
 
 1. Remove the `logging` relation. Which dashboard panels go empty?
 2. Why is the connector's scrape target `*:8080` and not a fixed address?
 3. Find the Juju topology labels on one connector metric in Grafana Explore.
 
-## 14.7 Sources
+## 14.8 Sources
 
 - COS components: https://documentation.ubuntu.com/observability/latest/reference/cos-components/
 - What is COS: https://documentation.ubuntu.com/observability/latest/explanation/overview/what-is-cos/

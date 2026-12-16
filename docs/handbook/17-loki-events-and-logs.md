@@ -62,28 +62,82 @@ sum by (source) (count_over_time({juju_application="kaldrivon-smo-observability-
 `{...}` selects **streams** by Loki labels (here the Juju topology COS adds). `| json` parses the line so its fields
 can be filtered. Keep stream labels few (topology only); filter on parsed fields.
 
-**(verify)** the exact stream labels in your COS version with Grafana > Explore > Loki > label browser; the queries
-were written from the COS documentation and not yet run against a deployed Loki.
+The stream labels were checked in the user's lab (COS Lite, December 2026). Every line carries `charm`, `job`
+(`juju_smo_<model uuid prefix>_kaldrivon-smo-observability-k8s`), `juju_application`, `juju_model`,
+`juju_model_uuid`, `juju_unit` and `product="Juju"`, set by the charm library when it configures Pebble's log
+forwarding (Grafana listed nine common labels in all; the others come from Loki itself). Grafana also detects `level` from the JSON (the "info" series in the log volume chart).
 
-## 17.4 What never goes into a log line
+## 17.4 Reading the logs in Grafana Explore
+
+Explore is Grafana's page for ad-hoc queries; dashboards are built from the same queries.
+
+1. Left menu: **Explore**.
+2. Data source dropdown at the top left: the one ending in `_loki`
+   (`juju_cos_<uuid>_loki` in COS Lite).
+3. In the query box, switch from **Builder** to **Code** (top right of the box) and type a query, for example
+   `{juju_application="kaldrivon-smo-observability-k8s"}`.
+4. Time range at the top right (for example **Last 15 minutes**), then **Run query** or Shift+Enter.
+
+You get a **log volume** bar chart (lines per time slot, coloured by level) and the lines themselves, newest first,
+with the common labels listed above them. Click a line to see its parsed fields; the **Table** view shows them as
+columns. **Label browser** lists the labels Loki knows, which is the quickest way to check what a query can select on.
+
+In the lab on 2026-12-16 this query returned 38 lines in the first three minutes after log forwarding was repaired,
+and none before (next section).
+
+## 17.5 When no logs arrive
+
+The connector writes to standard output; Pebble collects it and pushes it to the Loki address the `logging` relation
+gives. If that push fails, Pebble writes the reason to the container's own log, not to `pebble logs`:
+
+```bash
+sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3
+```
+
+In the lab this showed, every few seconds:
+
+```text
+2026-12-16T15:05:41.097Z [pebble] Cannot flush logs to target "loki-logging/0": Post "https://10.97.0.240/cos-loki-0/loki/api/v1/push": tls: failed to verify certificate: x509: certificate signed by unknown authority
+```
+
+The address tells the story: COS gives Loki's address through Traefik, and Traefik had just been given a
+certificate from the COS lab CA so that browsers could open Grafana over HTTPS. Pebble (written in Go) trusts only
+the certificates in the container's system store, and did not know that CA. Every Prometheus panel kept working,
+because Prometheus *pulls* from the connector; only the *push* of logs broke. That asymmetry is the clue to look for
+when "only the Loki panels are empty".
+
+The fix is the standard way Juju charms receive a CA, the `certificate_transfer` interface:
+
+```bash
+juju offer cos.ca:send-ca-cert cos-ca
+juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+```
+
+The charm writes the CA to `/etc/ssl/certs/` in the workload container. Go reads that folder only once, the first
+time it makes a TLS connection, so if the CA arrives after forwarding started the charm restarts the container once
+(the lab showed `RESTARTS 1` on the pod). The lab script now relates the CA before Loki, so a new installation
+never needs the restart. Lines that could not be pushed while the certificate failed are lost: Pebble keeps only a
+small buffer.
+
+## 17.6 What never goes into a log line
 
 Tokens, passwords, client secrets, private keys, `Authorization` headers. Every line passes `security/redact.py`
 (chapter 21). Alarm `additionalText` is passed through as the SMO sent it; if a producer puts secrets there, that is
 the producer's bug, and redaction of known patterns still applies.
 
-## 17.5 Retention and volume
+## 17.7 Retention and volume
 
 Each alarm produces two to four events over its life; a network with 1000 alarm changes an hour writes a few
 thousand lines an hour, well within a COS Lite Loki. Set retention in COS to cover your trend window (for example 30
 days) and keep long-term counts in Prometheus.
 
-## 17.6 Exercises
+## 17.8 Exercises
 
 1. Write a LogQL query that lists alarms raised and cleared within 60 seconds.
 2. Which event tells you which alarm interface `auto` chose at start-up? Write the query.
 3. Build a Grafana table panel from the "clears the SMO did not notify" query, with columns time, alarmId, nf.
 
-## 17.7 Summary
+## 17.9 Summary
 
 Prometheus counts, Loki remembers. The connector writes structured, redacted JSON events with a `reason` that
 separates what the SMO told us from what we had to find out ourselves.
