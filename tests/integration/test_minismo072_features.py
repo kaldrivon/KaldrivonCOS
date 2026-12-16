@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from smo_observability.adapters.tmforum.tmf639 import _point
+from smo_observability.adapters.tmforum.tmf639 import _place, _point
 from smo_observability.models.alarm import Alarm
 from smo_observability.reconciliation.alarm_store import AlarmStore
 from smo_observability.server.app import build
@@ -47,6 +47,11 @@ def test_point_parsing_rules():
     assert _point({"place": {**gl, "spatialRef": "ETRS89"}}) == (None, None)       # other datum: not guessed
     assert _point({"place": {**gl, "geometry": [{"x": "95", "y": "2"}]}}) == (None, None)
     assert _point({"place": {**gl, "geometryType": "polygon"}}) == (None, None)
+    site = {"id": "Barrie", "href": "/s", "name": "Barrie", "role": "site", "@type": "GeographicSite",
+            "place": [{**gl, "geometry": [{"x": "44.389000", "y": "-79.690000"}]}]}       # MiniSMO N85 with a site
+    assert _point({"place": site}) == (44.389, -79.69)
+    assert _place({"place": site}) == "Barrie"
+    assert _point({"place": {"id": "Barrie", "@referredType": "GeographicSite"}}) == (None, None)   # reference only
 
 
 def test_late_clear_and_late_raise_are_not_duplicates():

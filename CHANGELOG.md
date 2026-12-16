@@ -36,6 +36,9 @@ First version.
   for a PerfMetricJob whose `streamTarget` the operator points at the connector (`streaming.enabled`, charm
   `pm-streaming`, action `show-stream-target`, CLI `stream-target`). `show-collection-statistics` also shows the stream
   counters, as 0 until the first stream arrives; `stream-target` reports a missing stream secret file as an error message.
+- Geographic dashboard: NF coordinates are also read when the inventory gives them inside the NF's site
+  (TMF639 place as a GeographicSite with a GeographicLocation point), which is how MiniSMO reports NFs that have
+  both a site and a location.
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
 - Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily
   counts rounded; PM series count no longer coloured as an error; inventory table without Juju topology columns.

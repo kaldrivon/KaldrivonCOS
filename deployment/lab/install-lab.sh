@@ -20,7 +20,7 @@
 #   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
 #
 # Status: the lab path ran end to end on a Windows laptop (Multipass) on 2026-12-15 after the fixes recorded in the
-# handbook (chapter 23); --charm-only and the notification step are new and not yet run on a real cluster.
+# handbook (chapter 23), including the notification step; --charm-only has not been run on a real cluster yet.
 set -euo pipefail
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

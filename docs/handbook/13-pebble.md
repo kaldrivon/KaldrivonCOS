@@ -76,25 +76,66 @@ the Juju topology. Chapter 17 shows how to query them.
 
 ## 13.5 Inspecting a running workload
 
+Juju lets you run a command in the workload container without kubectl. The `pebble` binary is mounted there at
+`/charm/bin/pebble`; this was confirmed in the lab:
+
 ```bash
-kubectl -n smo exec -it kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble plan
-kubectl -n smo exec -it kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble services
-kubectl -n smo exec -it kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble checks
-kubectl -n smo exec -it kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble logs -n 50
+juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble plan       # the merged layers
+juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble services   # running or not, since when
+juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble checks     # alive/ready, failures
+juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs -n 50
 ```
 
-**(verify)** the path of the `pebble` binary inside the workload container on your Juju version; `/charm/bin/pebble`
-is where Juju mounts it. Output of these commands was not captured yet (no cluster in the development environment);
-the lab run will add it here.
+The same works with `sudo k8s kubectl -n smo exec kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble ...`.
 
-## 13.6 Exercises
+`pebble logs` shows what the service wrote, each line prefixed by Pebble's own timestamp and the service name. A real
+line from the lab (2026-12-15):
+
+```text
+2026-12-15T22:19:31.479Z [smo-observability] {"ts":"2026-12-15T22:19:31.479+00:00","level":"info","logger":"smo_observability.events","event":"streaming.ready","source":"smo","stream_target_path":"/streaming/<secret>/StreamingDataReportingMnS/v1800"}
+```
+
+Read it as: Pebble received this line at 22:19:31 UTC from service `smo-observability`; the connector's JSON says
+the stream endpoint is ready for source `smo`. The timestamp also told us something useful that evening: the service
+had restarted two minutes earlier (a refresh), so the management system had not had time to reconnect its stream.
+
+## 13.6 Searching the logs from the command line
+
+Pebble keeps a limited buffer in memory, and `-n` limits how much of it you get. In the lab,
+`pebble logs -n 500 | grep 'stream\.'` returned nothing although stream events existed: with alarm and PM events
+arriving all the time, 500 lines covered only a few minutes. Ask for more and filter for the event names:
+
+```bash
+juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs -n 20000 \
+  | grep -E '"stream\.|streaming.ready' | tail -5
+```
+
+For anything older than the buffer, or for searching across restarts, use Loki (chapter 17): Pebble forwards the
+same lines there, and Loki keeps them for its retention period.
+
+Useful event names to search for: `connector.starting` / `connector.stopping`, `source.resolved` (discovery
+finished), `subscription.created` / `subscription.deleted`, `alarm.<kind>` (for example `alarm.new`,
+`alarm.cleared`), `pm.file_processed` / `pm.file_invalid`, `streaming.ready`, `stream.connected` /
+`stream.disconnected`, `collection.failed`, `leadership.changed`. Chapter 17 lists them all.
+
+## 13.7 What happens on a restart
+
+When the charm calls `restart`, Pebble sends SIGTERM and waits up to the kill delay (20 s) before SIGKILL. In those
+seconds the connector deletes its own subscriptions on the management system and releases the HA lease, and its web
+server closes open stream connections with WebSocket close code 1012 ("service restart"; MiniSMO's log showed exactly
+that code in the 5dfe896 test). The management system sees the close and,
+from MiniSMO 5dfe896 on, opens a new stream connection for the next period. A container restart by Kubernetes (for
+example after an out-of-memory kill) has no grace period, so the subscriptions are left behind; the connector cleans
+up its own orphans on the next start, using the subscription IDs it saved in its state directory.
+
+## 13.8 Exercises
 
 1. Make `/healthz` fail on purpose (stop the HTTP server in a test build) and predict after how many seconds Pebble
    restarts the service.
 2. Why does the charm not use `kill-delay: 0`? What would be left behind on the SMO?
 3. Find where the connector sets `/readyz` to ready.
 
-## 13.7 Summary
+## 13.9 Summary
 
 Pebble turns a plain process into a managed service: declared in a layer, started as a non-root user, restarted
 when its health check fails, stopped gracefully, with its output forwarded to Loki. The charm drives all of it

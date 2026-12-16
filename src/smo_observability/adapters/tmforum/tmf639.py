@@ -46,9 +46,21 @@ def _places(r: dict) -> list:
     return p if isinstance(p, list) else [p] if isinstance(p, dict) else []
 
 
-def _point(r: dict) -> tuple[Optional[float], Optional[float]]:
-    """WGS 84 point from a TMF675 GeographicLocation in `place` (GeographicPoint x = latitude, y = longitude)."""
+def _locations(r: dict) -> list:
+    """The resource's places, plus the places of a GeographicSite given as a value (TMF674 GeographicSite.place):
+    TMF639 v4 Resource.place holds one RelatedPlaceRefOrValue, so a site with known coordinates nests them."""
+    out = []
     for p in _places(r):
+        out.append(p)
+        if isinstance(p, dict) and p.get("@type") == "GeographicSite":
+            out.extend(_places(p))
+    return out
+
+
+def _point(r: dict) -> tuple[Optional[float], Optional[float]]:
+    """WGS 84 point from a TMF675 GeographicLocation in `place`, directly or inside a GeographicSite value
+    (GeographicPoint x = latitude, y = longitude)."""
+    for p in _locations(r):
         if not isinstance(p, dict) or p.get("@type") != "GeographicLocation":
             continue
         if str(p.get("geometryType") or "point").lower() != "point":

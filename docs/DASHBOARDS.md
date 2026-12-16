@@ -15,7 +15,7 @@ Missing data shows "No data"; freshness panels turn orange/red when data ages.
 | 05 | Cell Performance | covered by 04 with the `object` variable | merged into 04 |
 | 06 | Network Function Inventory | TMF639 + ProvMnS | yes |
 | 07 | Network Topology | no standardized relationship data beyond containment (GAP-01) | no |
-| 08 | Geographic Network Overview | TMF639 `place` GeographicLocation (MiniSMO 0.7.2+); NFs without a point listed separately | yes |
+| 08 | Geographic Network Overview | TMF639 `place`: a TMF675 GeographicLocation point (WGS 84), directly or inside a GeographicSite value (MiniSMO 0.7.2+, NFs with a site location); NFs without a point listed separately | yes |
 | 09 | Configuration Management | only allowlisted state attributes; no CM notifications yet | no (in 06) |
 | 10 | O-Cloud Infrastructure | not exposed by MiniSMO (GAP-04) | no |
 | 11 | Kubernetes and CNF Performance | use COS's own Kubernetes dashboards | no (COS) |
