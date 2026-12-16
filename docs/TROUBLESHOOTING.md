@@ -88,6 +88,7 @@ checking Prometheus capacity.
 | active "certificate not trusted: run the trust-producer-certificate action" | `juju run <app>/leader trust-producer-certificate`, compare the fingerprint, run again with `fingerprint=<value>` |
 | `… must start with https://` | plain HTTP is refused |
 | `set credentials-secret …` / `not found or not granted` | `juju add-secret`, `juju grant-secret`, `juju config credentials-secret=<uri>` |
+| `credentials-secret has no `token` value (missing or empty)` | the secret's `token` is empty or absent, for example a paste that did not land; update it again (check the file is not empty first). The running connector keeps the previous token meanwhile |
 | `fault-subscribe needs TLS …` | integrate with a `tls-certificates` provider |
 | `waiting for the connector container` | image pulling or Pebble not up: `kubectl describe pod` |
 

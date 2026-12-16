@@ -70,11 +70,35 @@ Point the connector at the same SMO with `fault.interface: tmf642-alarm-manageme
 Forum-only system). Expect: same alarms, same metrics, `interface="tmf642-alarm-management"` on notification
 counters; severity changes as `AlarmAttributeValueChangeEvent`.
 
-## W8. Rotate a token and a certificate — lab
+## W8. Rotate a token and a certificate — lab (in progress)
 
-1. `juju update-secret smo-credentials token=<new>`; expect a service restart and no authentication failures.
-2. Make the SMO create a new self-signed certificate; expect status "certificate not trusted"; run
-   `trust-producer-certificate`, compare, confirm; expect active again.
+**Token.** Needs a new MiniSMO token with the same rights as the old one (READ, plus SUBSCRIBE when notifications
+are on).
+
+1. Store it through a file, checked before use; the hidden prompt shows nothing while you paste:
+   ```bash
+   read -rsp "New token: " T; echo; printf '%s' "$T" > ~/newtoken && chmod 600 ~/newtoken && unset T
+   [ -s ~/newtoken ] && echo "length: $(wc -c < ~/newtoken)" || echo "EMPTY - paste again"
+   juju update-secret smo-credentials token#file=$HOME/newtoken && rm ~/newtoken
+   ```
+2. Expect a `secret-changed` hook in `juju debug-log`, status `active`, all `smo_interface_up` 1 in
+   `show-collection-statistics`.
+3. Only then revoke the old token in MiniSMO, and check `show-collection-statistics` once more.
+
+Seen in the lab (2026-12-16): the first attempt stored an empty value (the paste had not landed in the hidden
+prompt). The charm went to `blocked` ("credentials-secret has no `token` value") and left the running connector on
+the old token, so nothing stopped; the length check in step 1 was added because of it.
+
+**Certificate.** MiniSMO issues a new northbound certificate (same key, new fingerprint) when the address it
+advertises changes.
+
+1. MiniSMO: SYSTEM > Settings > General, Operations: set the advertised host to a name, for example `minismo.lab`.
+2. Expect status "certificate not trusted: run the trust-producer-certificate action" within a poll cycle.
+3. `trust-producer-certificate`, compare the fingerprint with MiniSMO's API access page, confirm with
+   `fingerprint=...`; expect `active`.
+4. Clear the advertised host again (the certificate keeps its names and does not change a second time). While it is
+   set, PM file downloads to `minismo.lab` fail if the VM cannot resolve that name; the stream and alarms are not
+   affected.
 
 ## W9. Turn on notifications and PM streaming — run in the lab
 

@@ -256,3 +256,11 @@ def test_receive_ca_removed_when_relation_goes(tmp_path):
     c = ctx()
     c.run(c.on.relation_broken(rel), testing.State(containers={con}, relations={rel}))
     assert not (tmp_path / "ssl" / "kaldrivon-receive-ca.pem").exists()
+
+
+def test_empty_token_is_reported_as_missing_or_empty(tmp_path):
+    s = testing.Secret(tracked_content={"token": ""}, owner=None)
+    st = testing.State(containers={container(tmp_path)}, secrets={s},
+                       config={"mns-root": "https://smo:8770/3GPPManagement", "credentials-secret": s.id})
+    out = ctx().run(ctx().on.config_changed(), st)
+    assert out.unit_status == ops.BlockedStatus("credentials-secret has no `token` value (missing or empty)")

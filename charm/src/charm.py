@@ -140,7 +140,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             return None, "credentials-secret not found or not granted to this application"
         key = "client-secret" if self.config.get("oauth2-token-url") else "token"
         if not content.get(key):
-            return None, f"credentials-secret has no `{key}` key"
+            return None, f"credentials-secret has no `{key}` value (missing or empty)"
         return content, None
 
     def _tls(self) -> tuple[Optional[str], Optional[str]]:
