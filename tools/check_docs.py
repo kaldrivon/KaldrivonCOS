@@ -25,7 +25,8 @@ SUFFIX = ("_total", "_bucket", "_sum", "_count", "_info")
 
 
 def metric_ok(m: str) -> bool:
-    return m in METRICS or any(m.endswith(s) and m[: -len(s)] in METRICS for s in SUFFIX)
+    return (m in METRICS or any(m.endswith(s) and m[: -len(s)] in METRICS for s in SUFFIX)
+            or any(x.startswith(m + "_") for x in METRICS))   # a prefix used to filter, e.g. grep ^smo_stream
 
 
 def main() -> int:
