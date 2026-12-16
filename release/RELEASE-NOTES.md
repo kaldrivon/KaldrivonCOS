@@ -34,6 +34,12 @@ resource revision 14). License: Apache 2.0.
   has not been tested.
 - Windows Home with VirtualBox.
 
+## Other management systems
+
+Nothing vendor-specific is built in: another vendor's SMO or network management system works if it offers the same
+standard interfaces over HTTPS. Paths, OAuth 2.0 login, a company CA, inventory without TMF639 and file download
+hosts can all be set (User Guide, section 15). Only MiniSMO has been tested so far.
+
 ## Known limits
 
 - MiniSMO produces measurements only for a measurement job (PerfMetricJob). The installer can create one with an

@@ -21,7 +21,8 @@ measurement jobs. The only thing it writes to the management system is its own n
 turn notifications on, and it deletes that subscription when it stops. It always checks the management system's
 TLS certificate and keeps its API token in a Juju secret.
 
-Tested with Kaldrivon MiniSMO 0.7.2. Any management system that offers the interfaces above over HTTPS should work.
+Tested with Kaldrivon MiniSMO 0.7.2. Any management system that offers the interfaces above over HTTPS should work;
+section 15 explains how to point it at one from another vendor.
 
 ## 2. What you need
 
@@ -272,3 +273,65 @@ juju destroy-model cos --no-prompt --destroy-storage       # COS, if the install
 
 On Windows, removing the VM removes everything: `multipass delete cos-lab --purge`. Measurement jobs you created in
 MiniSMO stay there until you delete them; the connector's own subscriptions are removed when it stops.
+
+## 15. Using it with another management system
+
+The connector has nothing built in for a particular vendor. It talks to the standard interfaces in section 1, so a
+management system from another vendor works if it offers them. It has been tested with MiniSMO only; with any other
+system, treat the first installation as a test.
+
+**When nothing special is needed.** If the system offers the 3GPP interfaces under `/3GPPManagement` and the TM Forum
+APIs under `/tmf-api/...` on one HTTPS address, and accepts a bearer token, the installation is the same as for
+MiniSMO: its address and a token. The connector finds out by itself which interfaces answer, and uses the others
+when one is missing.
+
+**Questions for the vendor, and the setting for each answer:**
+
+| Ask | If the answer differs from the default | Setting |
+|---|---|---|
+| Which northbound interfaces does it offer: 3GPP TS 28.532 Fault Supervision, Provisioning, file data reporting, streaming; TM Forum TMF642 and TMF639; ONAP VES? | at least one alarm interface is needed (3GPP Fault Supervision or TMF642) | `fault-interface` to force one |
+| What is the 3GPP MnSRoot (base address) and version? | another path than `/3GPPManagement`, or not `v1800` | `mns-root`, `mns-version`, `fault-mns-name` |
+| Where are the TM Forum APIs? | another path or host | `tmf642-base`, `tmf639-base` |
+| How does an API client log in? | OAuth 2.0 client credentials instead of a fixed token | `oauth2-token-url`, `oauth2-client-id` (and `oauth2-scope`, `oauth2-auth-method`); the secret's key is then `client-secret` instead of `token` |
+| Who signs its HTTPS certificate? | a company CA | `trusted-ca` with that CA, instead of confirming the certificate itself |
+| Is there an inventory API (TMF639)? | no: only the 3GPP Provisioning MnS | `inventory-container-dns` with the SubNetwork or MeContext DNs to list |
+| Where are measurement files downloaded from? | another host than the API address, or an address that does not match its certificate | `pm-allowed-file-hosts`, `pm-rewrite-file-hosts` |
+| Can it send notifications to a subscriber, and to which address? | yes, and it can reach the connector | `callback-base-url`, `fault-subscribe`, `pm-subscribe`, `pm-streaming` (section 7) |
+| Does it forward events as ONAP VES instead? | yes | `ves-enabled`, `ves-user`, and the key `ves-password` in the secret |
+
+Set them with `juju config kaldrivon-smo-observability-k8s <setting>=<value>`. For example, a system with its MnS
+under another path that uses OAuth:
+
+```bash
+juju add-secret smo2-credentials client-secret#file=$HOME/client-secret.txt
+juju grant-secret smo2-credentials kaldrivon-smo-observability-k8s
+juju config kaldrivon-smo-observability-k8s source-id=nms-east \
+  mns-root=https://nms.example:443/oss/3GPPManagement \
+  oauth2-token-url=https://nms.example:443/oauth/token oauth2-client-id=cos-connector \
+  credentials-secret=secret:<id>
+```
+
+Then check what the connector found:
+
+```bash
+juju run kaldrivon-smo-observability-k8s/0 discover-capabilities
+juju run kaldrivon-smo-observability-k8s/0 check-connectivity
+```
+
+Each interface shows `supported`, `not_offered`, `not_configured` (turned off in the connector), `unauthorized` (the
+account lacks rights), `tls_error` (certificate), `unreachable`, or `invalid` (it answers, but not in the standard
+format; send the output to the vendor and to us). Dashboard 20 shows the same.
+
+**What it cannot do:**
+- Fetch measurement files over SFTP or FTP; only HTTPS downloads are supported.
+- Log in with anything other than a bearer token or OAuth 2.0 client credentials (for example client certificates or
+  vendor-specific headers).
+- Read vendor-specific (non-standard) APIs. That's deliberate: the connector stays the same for every vendor.
+- Create measurement jobs. The operator of the management system sets them up there.
+
+**Measurements** keep the names the system reports, standard (3GPP TS 28.552) or the vendor's own. Dashboard 04
+offers whatever names arrive in its measurement selector. To keep only some of them, use `measurement-allowlist`.
+
+**Several management systems** need one connector each, in their own models, with a different `source-id` each. The
+dashboards' **Source** selector then switches between them.
+
