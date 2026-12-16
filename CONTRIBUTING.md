@@ -28,4 +28,20 @@ promtool check rules alert-rules/smo-observability.rules && promtool test rules 
 python3 tools/build_handbook.py                     # handbook HTML + PDF (needs pandoc, wkhtmltopdf)
 ```
 
+## Customer releases
+
+`release/` holds the whole customer pack and nothing else: `USER-GUIDE.md` and `RELEASE-NOTES.md` (written for
+customers, updated by hand when a release is requested), and `install.sh` and `LICENSE` (copied by the tool). Keep it
+small and plain; nothing from `docs/` is copied in. To refresh the copies, check the pack and build
+`dist/kaldrivon-smo-observability-<version>.zip`:
+
+```bash
+python3 tools/make_release.py
+```
+
+CI runs `python3 tools/make_release.py --check`: it fails on repository links or paths, internal document names,
+gap/proposal/test numbers, commit ids, unfinished text, or an `install.sh` that differs from
+`deployment/lab/install-lab.sh`. When a change is user-visible, update `release/USER-GUIDE.md` in the same change
+if it describes that behaviour.
+
 Commits: imperative subject line; one logical change per commit.

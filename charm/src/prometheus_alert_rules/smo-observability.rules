@@ -114,4 +114,4 @@ groups:
         labels: {severity: warning, domain: connector}
         annotations:
           summary: "{{ $labels.source }}: PM values dropped by the max_pm_series limit"
-          description: "Raise cardinality.max_pm_series or narrow the measurement allowlist."
+          description: "Raise the max-pm-series option or narrow measurement-allowlist."

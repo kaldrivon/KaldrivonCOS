@@ -20,8 +20,8 @@
 #   JOB_DN (where PM jobs are created, default SubNetwork=DEMO), LB_IP (free address for the lab load balancer),
 #   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
 #
-# Status: the lab path ran end to end on a Windows laptop (Multipass) on 2026-12-15 after the fixes recorded in the
-# handbook (chapter 23), including the notification step; --charm-only has not been run on a real cluster yet.
+# Tested end to end on a Windows laptop with a Multipass VM, including live notifications. --charm-only has not yet
+# been run on a real cluster.
 set -euo pipefail
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

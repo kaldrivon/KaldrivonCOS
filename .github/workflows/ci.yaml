@@ -38,6 +38,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends prometheus >/dev/null
           promtool check rules alert-rules/smo-observability.rules
           promtool test rules alert-rules/tests/rules_test.yml
+      - name: Customer release pack clean and current
+        run: python tools/make_release.py --check
       - name: Charm assets in sync
         run: python charm/sync_assets.py --check
       - name: Metrics catalog in sync
