@@ -2,7 +2,7 @@
 
 Eleven short, complete exercises that cross several chapters. Each lists what you need, the steps, and what you
 should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out in development against MiniSMO; 3, 8, 9, 10 and 11 in
-the user's Windows lab (December 2026). 6 has not been run yet; their expected results are written from the
+the user's Windows lab (December 2026). 6 has not been run yet; its expected results are written from the
 design.
 
 ---
