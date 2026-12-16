@@ -3,6 +3,8 @@
 ## 0.1.0 — unreleased (2026-12-13)
 
 First version.
+- VES measurement values use the same `nf` as file and stream values (the inventory DN for the NF name), so one NF no
+  longer appears twice in the PM dashboards.
 - Adapters: 3GPP TS 28.532 Fault Supervision MnS (list, counts, own subscription), Provisioning MnS reads
   (allowlisted attributes, TS 28.312 IntentReports), file data reporting MnS with TS 32.435 parsing, TM Forum
   TMF639 inventory, ONAP VES 7.x receiver.

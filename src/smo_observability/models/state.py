@@ -114,3 +114,9 @@ class InventoryStore:
         self.elements = new
         self.last_sync = time.time()
         return added, removed
+
+    def dn_for_name(self, name: str) -> Optional[str]:
+        """The DN of the one managed element with this name, for sources that only give a name (VES sourceName);
+        None when no element or several carry it."""
+        hits = [e.dn for e in self.elements.values() if e.name == name]
+        return hits[0] if len(hits) == 1 else None

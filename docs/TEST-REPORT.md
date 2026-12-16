@@ -52,8 +52,8 @@ server (`app.netconf.testserver --all-features --demo-events`, SYNTHETIC alarms 
 | L10 | MiniSMO restart while connector runs | PASS | interface down + `ConnectError` counted, backoff, recovered, notifications resumed (MiniSMO keeps subscriptions) |
 | L11 | Inventory from TMF639 + ProvMnS attribute read | PASS | `smo_managed_element_info` for LAB-DU-1, ProvMnS `supported` |
 | L12 | PM: list files (file data reporting), fetch, parse real TS 32.435 file | PASS with configuration | 604 values, 314 non-empty accepted. Needed `rewrite_file_hosts`: MiniSMO's `fileLocation` named an address its certificate does not cover (GAP-11). Without it the connector refused the file (by design) |
-| L13 | VES re-emit from MiniSMO to the connector | NOT EXECUTED | receiver PASS on fixtures only |
-| L14 | Intent reports | NOT EXECUTED live | PASS on fixtures |
+| L13 | VES re-emit from MiniSMO to the connector | PASS live (2026-12-16, MiniSMO b7f8005) | MiniSMO VES re-emit (HTTPS, Basic authentication, 5-minute interval) to `/eventListener/v7`: 7 sent, 0 failed; the connector accepted 7, 552 PM series from the measurement events. Found that VES values used the NF name (`sourceName`, e.g. `DEMO-O-DU`) while file and stream values used the DN, so one NF showed under two `nf` labels; fixed: VES values take the inventory DN when exactly one element has that name (re-run live: one `nf` per NF) |
+| L14 | Intent reports | PASS live (2026-12-16, MiniSMO b7f8005) | intent `I1` created under `SubNetwork=Lab,IntentHandlingFunction=1` (ProvMnS PUT, 201, test set-up only); the connector read `IntentReport=I1` over ProvMnS: `intent.status` NOT_FULFILLED, `smo_intent_fulfilled` 0, `smo_intent_target_fulfilled{target="AveDLPrbLoad"}` 0, matching MiniSMO |
 | L15 | Demo Network NFs (DEMO-O-CU-CP, -O-CU-UP, -O-DU, -O-RU, DEMO-OCLOUD) | BLOCKED | the demo network's cloud-hosted lab NFs were not reachable from the development environment; the NETCONF test server was used instead |
 | L17 | TMF642 as alarm source: discovery, paged list, alarms by severity / NF | PASS | `tmf642-alarm-management: supported`, 6 active alarms read |
 | L18 | Own TMF642 hub subscription; events through the HTTPS callback; hub deleted on stop | PASS | 1 AlarmStateChangeEvent (clear) accepted; 0 hubs left after stop |
@@ -157,7 +157,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live
 
 | Area | Status | Reason |
 |---|---|---|
-| OCI image build | rock: EXECUTED in the release workflow (GitHub Actions, Ubuntu 24.04, `--destructive-mode`), published as Charmhub resource `connector-image`; `docker build`: NOT EXECUTED | no Docker daemon in the workspace |
+| OCI image build | rock: EXECUTED in the release workflow (GitHub Actions, Ubuntu 24.04, `--destructive-mode`), published as Charmhub resource `connector-image`; `docker build` of `containers/Dockerfile`: EXECUTED in CI (job `image`: build, runs as UID 584792, `/healthz` answers) | Docker Hub is not reachable from the development workspace |
 | `charmcraft pack` and Charmhub upload/release | EXECUTED in the release workflow (up to charm revision 13 on latest/edge, 2026-12-16; revisions 10 and 12 promoted to latest/beta after lab checks) | |
 | Juju deploy, relations with COS, `install-lab.sh` | EXECUTED in the user's Windows lab (sections 2c-2g, L54, L62); `--charm-only` EXECUTED (L66) | |
 | Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | EXECUTED: COS Prometheus, Grafana and Loki in the user's lab (dashboards rendered, Loki via Explore, L62); in development, Prometheus 2.45 (Ubuntu package) scraping a live connector ran all 65 dashboard PromQL queries without error (2026-12-16); `promtool check rules` (15 rules) and `promtool test rules` (3 tests) run in CI | Loki queries of the dashboards were checked in Grafana only, not one by one |

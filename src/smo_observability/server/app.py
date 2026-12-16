@@ -18,6 +18,7 @@ retry can reach the leader.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hmac
 import json
 from typing import TYPE_CHECKING
@@ -260,6 +261,9 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         for ev in events:
             try:
                 samples = ves.measurement_samples(ev)
+                if samples and (dn := rt.inventory.dn_for_name(samples[0].managed_element)):
+                    # VES names the NF (sourceName); use its inventory DN so files, streams and VES share one `nf`
+                    samples = [dataclasses.replace(x, managed_element=dn) for x in samples]
                 if samples:
                     kept = rt.pm.add(samples)
                     rt.events.emit("pm.ves_measurement", source=src, nf=samples[0].managed_element,

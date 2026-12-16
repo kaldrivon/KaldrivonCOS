@@ -52,3 +52,22 @@ jobs:
         run: python docs/handbook/examples/ch05_100_nfs.py
       - name: Byte-compile
         run: python -m compileall -q src charm/src
+  image:
+    # The plain Dockerfile (the rock is built by the release workflow). Builds, then checks the image starts as the
+    # unprivileged user and answers its health endpoint with an empty configuration.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: docker build
+        run: docker build -f containers/Dockerfile -t smo-observability:ci .
+      - name: Image runs as non-root and reports its version
+        run: |
+          test "$(docker run --rm --entrypoint id smo-observability:ci -u)" = "584792"
+          docker run --rm smo-observability:ci --version
+      - name: Health endpoint answers
+        run: |
+          mkdir -p /tmp/cfg && printf 'source:\n  id: ci\n  url: https://smo.invalid\n' > /tmp/cfg/config.yaml
+          docker run -d --name s -p 8080:8080 -v /tmp/cfg:/etc/smo-observability:ro smo-observability:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          docker logs s; exit 1

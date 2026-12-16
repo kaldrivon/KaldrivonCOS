@@ -221,3 +221,18 @@ async def test_refused_subscription_is_not_an_interface_failure(producer, runtim
     assert 'smo_subscription_active{interface="3gpp-fault-mns",source="lab"} 0.0' in text
     assert "smo_authentication_failures_total{" not in text
     assert rtmod.SUBSCRIPTION_REFUSED_RETRY_S >= 600
+
+
+async def test_ves_values_use_the_inventory_dn(tmp_path, producer, runtime_factory):
+    """Lab finding 2026-12-16: VES values (sourceName) and file values (DN) gave one NF two `nf` labels."""
+    from smo_observability.models.state import ManagedElement
+    pw = tmp_path / "pw"
+    pw.write_text("s3cret")
+    rt = runtime_factory(ves={"enabled": True, "basic_auth_user": "ves", "basic_auth_password_file": str(pw)})
+    body = json.loads((FIX / "ves_measurement.json").read_text())
+    name = body["event"]["commonEventHeader"]["sourceName"]
+    rt.inventory.replace([ManagedElement(dn="SubNetwork=1,ManagedElement=X", name=name)])
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=build(rt)), base_url="https://c.test") as c:
+        assert (await c.post("/eventListener/v7", json=body, auth=("ves", "s3cret"))).status_code == 202
+    assert {l["nf"] for l, _ in samples(rt, "smo_pm_measurement")} == {"SubNetwork=1,ManagedElement=X"}
+    await rt.client.aclose()
