@@ -59,6 +59,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - name: Base image (Docker Hub rate-limits shared runners; same official image from its public mirror)
+        run: |
+          docker pull ubuntu:24.04 || { docker pull public.ecr.aws/ubuntu/ubuntu:24.04 && docker tag public.ecr.aws/ubuntu/ubuntu:24.04 ubuntu:24.04; }
       - name: docker build
         run: docker build -f containers/Dockerfile -t smo-observability:ci .
       - name: Image runs as non-root and reports its version
