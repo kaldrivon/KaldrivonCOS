@@ -23,8 +23,8 @@ First version.
 - The notification server's certificate also names the host of `callback-base-url`, so the management system can
   verify it at that address.
 - `install-lab.sh --charm-only`: only the connector on an existing Juju controller, connected to the COS offers it
-  finds; without the flag the script offers to reuse an existing controller and installs only what is missing. Not
-  tested yet: `--charm-only` and the reuse of an existing controller have not been run on a real cluster.
+  finds; without the flag the script offers to reuse an existing controller and installs only what is missing. Tested in
+  the lab on an existing controller with a second connector.
 - `install-lab.sh` optional last step (or `--notifications`): lab CA, NodePort 30443, subscriptions and PM
   streaming on, optional PM jobs with an OPERATE token. It creates only the stream job when the management system
   already has its Demo Network file job (`demo-default`), and shows the connector certificate's fingerprint for

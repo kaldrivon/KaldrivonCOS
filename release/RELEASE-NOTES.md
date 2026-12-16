@@ -1,7 +1,7 @@
 # Kaldrivon SMO Observability for COS 0.1.0 — Release Notes
 
-First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, channel `latest/edge`, revision 15 (image
-resource revision 14). License: Apache 2.0.
+First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, channels `latest/edge` and `latest/beta`, revision 19
+(image resource revision 18). License: Apache 2.0.
 
 ## In this release
 
@@ -29,7 +29,8 @@ resource revision 14). License: Apache 2.0.
 
 ## Not tested yet
 
-- `install.sh --charm-only` and reusing an existing Juju controller on a production cluster.
+- `install.sh --charm-only` on a production cluster (tested on the lab's existing controller with a second
+  connector).
 - A full machine failure with two connector units in active-standby (tested on one machine: the standby takes
   over within seconds when the active unit's pod goes away).
 - Windows Home with VirtualBox.

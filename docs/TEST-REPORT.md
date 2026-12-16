@@ -131,7 +131,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md` (run 
 | L52 | PM from MiniSMO PerfMetricJob files on dashboard 04 | PASS | 265 series, newest period 3 min |
 | L53 | Geographic dashboard base map | FAIL, fixed in dashboards | default basemap needs an API key; OpenStreetMap now |
 | L54 | Stream values in the lab | PASS | revision 10, MiniSMO 5dfe896: `smo_stream_connections` 1, 11 info and 11 data units, still 265 PM series (stream names equal file names, no duplicates) |
-| — | `install-lab.sh --charm-only` | NOT EXECUTED | HA: see L65 |
+| — | `install-lab.sh --charm-only` | EXECUTED (L66) | HA: see L65 |
 
 ## 2g. MiniSMO 0.7.2 at 5dfe896: stream fixes and receivers trusted on first use, 2026-12-15
 
@@ -151,6 +151,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live
 | L64 | Producer certificate rotation (W8, part 2) | PASS (detection status: see note) | user's lab 2026-12-16, revision 13: MiniSMO's advertised host set to `minismo.lab`, new northbound certificate (same key, fingerprint 6B:84:...:2E:5B, issued 11:24); `check-connectivity`: `tls_error` on all four interfaces; `trust-producer-certificate` showed the new certificate, fingerprint equal to MiniSMO's Northbound > API & Webhooks; confirmed: "trusted; the connector restarts with it", all four `supported`, 6 alarms, 4 managed elements. Found: the charm status stayed `active` until rediscovery and said nothing about the certificate when one was already stored; fixed in revision 14 (status from the latest collection, message "certificate changed or no longer trusted"), not yet checked in the lab |
 | L65 | Active-standby with two units under Juju (W6) | PASS with one defect, fixed | user's lab 2026-12-16, revision 15, `tests/lab/ha-test.sh`: 7 checks passed (two units active; only the leader collects; callback Service to the leader only; leader pod deleted -> standby took over in 6 s, collected at once, Service followed); 2 failed, same cause: the standby pod never got its `standby` label (labels were only written on a change of leadership). Fixed in the connector (label from the first round, retried until written), unit test added; re-run passed (L65b) |
 | L65b | Active-standby re-run after the label fix | PASS | user's lab 2026-12-16, revision 17, `tests/lab/ha-test.sh`: 9 of 9 passed; leader and standby labelled from the start, takeover 3 s after the leader pod was deleted, callback Service followed, old pod back as standby, lab restored to one unit |
+| L66 | `install-lab.sh --charm-only` on the existing controller (second connector, model `smo2`) | PASS after two fixes | user's lab 2026-12-16: existing controller found, model `smo2` created beside `smo`, revision 17 deployed and related to the COS offers (incl. the CA), certificate confirmed. Found: (1) an unresolvable address was only noticed at the certificate step -> the installer now checks name and port first; (2) on a re-run the token is not asked again, and a token pasted anyway was echoed -> the installer now says so; (3) HTTP 429 from MiniSMO at start-up left every interface unused for an hour -> 429/5xx are temporary, rediscovery every minute (revision 18); (4) the new connector was missing from the Source selector -> built from the discovery result (revision 19). On revision 19: all four interfaces `supported`, 5 alarms, 4 managed elements |
 
 ## 3. Not executed in this environment
 
@@ -158,7 +159,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live
 |---|---|---|
 | OCI image build | rock: EXECUTED in the release workflow (GitHub Actions, Ubuntu 24.04, `--destructive-mode`), published as Charmhub resource `connector-image`; `docker build`: NOT EXECUTED | no Docker daemon in the workspace |
 | `charmcraft pack` and Charmhub upload/release | EXECUTED in the release workflow (up to charm revision 13 on latest/edge, 2026-12-16; revisions 10 and 12 promoted to latest/beta after lab checks) | |
-| Juju deploy, relations with COS, `install-lab.sh` | EXECUTED in the user's Windows lab (sections 2c-2g, L54, L62); `--charm-only` NOT EXECUTED | |
+| Juju deploy, relations with COS, `install-lab.sh` | EXECUTED in the user's Windows lab (sections 2c-2g, L54, L62); `--charm-only` EXECUTED (L66) | |
 | Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | EXECUTED: COS Prometheus, Grafana and Loki in the user's lab (dashboards rendered, Loki via Explore, L62); in development, Prometheus 2.45 (Ubuntu package) scraping a live connector ran all 65 dashboard PromQL queries without error (2026-12-16); `promtool check rules` (15 rules) and `promtool test rules` (3 tests) run in CI | Loki queries of the dashboards were checked in Grafana only, not one by one |
 | Multi-replica failover on Kubernetes | EXECUTED in the lab, two units on one machine (L65) | node failure not shown (one machine) |
 | Ceph-backed state, OpenStack/Sunbeam scenarios | NOT EXECUTED | not available |

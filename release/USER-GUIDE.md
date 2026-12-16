@@ -82,8 +82,9 @@ bash install.sh --charm-only
 
 It uses the current controller, creates the model `smo`, deploys the charm from Charmhub, stores the token as a Juju
 secret and relates the connector to the COS offers it finds. Nothing else in the cluster is installed or changed.
-Use another model name with `SMO_MODEL=<name>`. This mode has not yet been run on a production cluster; the
-manual steps below do the same thing:
+Use another model name with `SMO_MODEL=<name>`, and another `source-id` with `SMO_SOURCE_ID=<name>` when a
+second connector watches another management system. This mode was tested on an existing lab controller, not yet on
+a production cluster. The manual steps below do the same thing:
 
 ```bash
 juju add-model smo
