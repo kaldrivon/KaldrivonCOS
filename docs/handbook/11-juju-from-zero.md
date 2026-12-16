@@ -305,7 +305,7 @@ result: |-
 How to read it: four interfaces are up; alarm, file and stream notifications have arrived; 26 PM files were parsed;
 one stream connection is open and has delivered 11 information and 11 data units; seven alarms are active; 265
 PM series are exported and none dropped. A lesson from the same morning: lines with labels only appear after their
-first value. Three runs a few minutes earlier, right after a refresh, had no `smo_stream` lines at all, which looked
+first value. Three runs a few minutes earlier, right after a refresh, had no `smo_stream_connections` or `smo_stream_units_total` lines at all, which looked
 like a fault but only meant MiniSMO had not connected yet. From revision 11 on, the stream counters show 0 from the start.
 
 ## 11.12 Hooks and the debug log
