@@ -38,7 +38,9 @@ Stop at the first layer that fails. Most problems are at layer 2 (network, certi
 | SMO upgraded | `check-connectivity`; new certificate? new MnS version in the path (`mns-version`)? | statuses, `source.resolved` event |
 | Add a second SMO | deploy a second application with its own `source-id`, secret and `smo-url` | `source` variable in dashboards |
 | Turn on HA | `juju config ... ha-mode=kubernetes-lease`; `juju add-unit ...` (deployed with `--trust`) | exactly one `smo_leader == 1` |
-| Turn on notifications | TLS relation, NodePort, `fault-subscribe=true`, `callback-base-url` (LAB-QUICKSTART section 8) | `smo_subscription_active == 1`, `result="accepted"` growing |
+| Turn on notifications | lab: `bash install-lab.sh --notifications`; by hand: TLS relation, a reachable port, `callback-base-url`, `fault-subscribe=true` (`docs/JUJU-DEPLOYMENT.md`) | `smo_subscription_active == 1`, `result="accepted"` growing |
+| COS ingress switched to HTTPS | give the connector COS's CA: `receive-ca-cert` relation (chapter 17) | Loki panels keep data; no `Cannot flush` lines in the container log |
+| Promote a tested revision | GitHub Actions > `promote` (revision, resource revision, channel) | `juju info kaldrivon-smo-observability-k8s` shows it in the channel |
 
 ## 24.3 Reading notification quality
 
@@ -84,8 +86,94 @@ juju debug-log -m smo --replay --include kaldrivon-smo-observability-k8s > debug
 The diagnostic report contains the rendered configuration (with secret file paths, never values), capabilities and
 counters.
 
-## 24.7 Exercises
+## 24.7 Upgrades in practice
+
+A refresh restarts the connector's pod. What that means for each data path, as observed in the lab with revisions
+9 to 12:
+
+| Path | During the restart | After |
+|---|---|---|
+| Alarm polling | one or two polls missed | the first poll reconciles everything; nothing is lost, because the alarm list is state |
+| Alarm notifications | the subscription is deleted on stop and created again on start | notifications in the gap are covered by the first poll |
+| PM files | none fetched for a minute | the next file listing picks up anything announced meanwhile |
+| PM stream | the producer sees the connection close (code 1012) | MiniSMO from 5dfe896 reconnects for the next period, nothing lost; older builds lost two periods |
+| Logs | lines written while the container restarts are not forwarded | normal |
+| Counters | all counters start at 0 again (Prometheus `rate()` and `increase()` handle the reset) | labelled counters appear when their first value arrives; the stream counters show 0 from revision 11 |
+
+Practical order for an upgrade: refresh in a quiet minute, watch `juju status --watch 5s` until active/idle, run
+`show-collection-statistics` once right away (interfaces up), and once more after one PM period (files, stream).
+Promote the revision to the next channel only after that second check: that is how revisions 10 and 12 reached
+`latest/beta`.
+
+## 24.8 Cases from the lab
+
+These happened while this project was built. Each is written as symptom, first look, cause, fix and lesson,
+because the same shapes recur in production.
+
+**Case 1: "The PM dashboard is empty."** First look: `show-collection-statistics` showed `smo_pm_files_total` absent
+and `curl .../files` on MiniSMO returned `[]`. Cause: MiniSMO produces PM files only for a PerfMetricJob, and none
+existed. Fix: create a job with an OPERATE token (the lab script's last stage), or use MiniSMO's default
+`demo-default` job in newer builds. Lesson: walk the chain to layer 3 before suspecting the connector; "the SMO has no
+data" is a valid answer.
+
+**Case 2: "Dashboards show 0 active alarms, MiniSMO shows several."** First look: Grafana Explore with
+`smo_alarms_active` returned the right numbers. Cause: the panel used table-format instant queries, which a bar gauge
+renders as one value. Fix: time-series format (revision 6). Lesson: if Explore and the panel disagree, the panel is
+wrong.
+
+**Case 3: "No stream data."** First look: `show-collection-statistics` had no `smo_stream_*` lines, and
+`pebble logs -n 500 | grep stream` found nothing. Cause: nothing was wrong. The connector had been refreshed minutes
+earlier, the producer had not yet reconnected, labelled counters only appear after their first value, and 500 log
+lines covered only a few minutes. Ten minutes later: one connection, 11 info and 11 data units. Fixes anyway: stream
+counters start at 0 (revision 11), and the advice to search 20,000 lines. Lesson: before calling something broken,
+check when the component last restarted (the `streaming.ready` timestamp told us).
+
+**Case 4: "The alarm log and most frequent problems are empty."** First look: every Prometheus panel had data, only
+Loki panels were empty. The container log showed Pebble failing to push with "certificate signed by unknown
+authority". Cause: HTTPS for Grafana (revision 8) also put Loki's push address behind the COS lab CA. Fix:
+`receive-ca-cert` relation (revision 12). Lesson: pull paths (Prometheus) and push paths (logs, notifications) fail
+differently; when only one kind breaks, look at what changed in TLS.
+
+**Case 5: "SSH to the VM times out after COS is installed."** First look: port 22 closed, port 80 open on the VM
+address. Cause: the load balancer had been given the VM's own address. Fix: a separate address, checked by the
+script. Lesson: never let a Kubernetes service own the address you use to manage the node.
+
+**Case 6: "The stream closes after 40 seconds."** (development, MiniSMO 0241fc0.) First look: the producer's log
+showed the WebSocket closed by the consumer. Cause: the web server's keep-alive pings went unanswered by that MiniSMO
+build. Fix: pings off in the connector; MiniSMO answers pings from 5dfe896. Lesson: interoperability faults often sit
+in the protocol details both sides consider "obviously standard".
+
+## 24.9 What is not monitored yet
+
+Two things in this chain have no alert today. The log push from Pebble to Loki can fail silently: Case 4 was found by
+looking at a dashboard, not by an alert. And a PerfMetricJob deleted on the SMO shows only as
+`SmoPerformanceDataMissing` after the staleness window. A Loki-side rule on "no lines from the connector for 15
+minutes" would cover the first; it belongs in COS's own alerting, not in the connector.
+
+## 24.10 Exercises
 
 1. The SMO's token is revoked. List, in order, what changes in metrics, status and alerts.
 2. Notifications show 30 % `late`. Is that a problem? What would you check?
 3. Write the Alertmanager route that sends `domain="fault"` alerts to the NOC and the rest to the platform team.
+4. You refresh the connector at 10:02. When is the first moment `show-collection-statistics` can show stream data
+   units, with a 5-minute PerfMetricJob?
+5. Explain Case 4 to a colleague who knows Prometheus but not Loki, in three sentences.
+
+Answers: 3. One way, in the Alertmanager configuration COS manages:
+
+```yaml
+route:
+  receiver: platform
+  routes:
+    - matchers: ['domain="fault"']
+      receiver: noc
+receivers:
+  - name: platform
+  - name: noc
+```
+
+(add the notification settings, e-mail or webhook, to each receiver). 4. MiniSMO sends the 10:05 period at about
+10:06; the connector holds the first data units until it has seen a second period end, so data units count from about
+10:11. 5. Prometheus fetches metrics from the connector, so a certificate on the Loki side cannot stop it. Logs are
+pushed by the connector to Loki, and the connector refused Loki's new certificate. Metrics kept flowing while logs
+stopped.
