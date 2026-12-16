@@ -1,8 +1,9 @@
 # End-to-end walkthroughs
 
-Eight short, complete exercises that cross several chapters. Each lists what you need, the steps, and what you
-should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out live in this project against MiniSMO; 3, 6 and 8 need
-the lab cluster and their expected results are written from the design (not yet captured).
+Eleven short, complete exercises that cross several chapters. Each lists what you need, the steps, and what you
+should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out in development against MiniSMO; 3, 9, 10 and 11 in the
+user's Windows lab (December 2026). 6 and 8 have not been run yet; their expected results are written from the
+design.
 
 ---
 
@@ -27,11 +28,17 @@ Expect: `alarm.new` (reason `notification`), `alarm.changed` per severity change
 `smo_notifications_received_total{result="accepted"}` up by 3 or more; no reconcile corrections for that alarm.
 (Live: alarm 35, MAJOR to MINOR to MAJOR, two `notifyChangedAlarm`; alarm 73 raised and cleared in one cycle.)
 
-## W3. From zero to dashboards in a VM — lab
+## W3. From zero to dashboards in a VM — run in the lab
 
-`deployment/lab/install-lab.sh` in a fresh Ubuntu 24.04 VM (chapter 23). Expect: `juju status -m smo` active with
-"N interface(s) available"; dashboards 01 and 02 show the SMO's alarms; dashboard 20 shows which standards are
-offered.
+Needs: a Windows or Linux laptop with 16 GB RAM, Multipass, MiniSMO reachable from the VM, a READ token.
+
+1. Create the VM and copy the script in (`docs/LAB-QUICKSTART-WINDOWS.md`, sections 4-6).
+2. `bash install-lab.sh`; answer the address, the token and the fingerprint question.
+3. Open Grafana at the printed address; log in with the printed password.
+
+Expect (lab, 30-45 minutes): `juju status -m smo` shows the connector `active`, "5 interface(s) available", and three
+SAAS entries `active`; dashboard 02 shows MiniSMO's active alarms per severity; dashboard 03 shows new and cleared
+alarms per hour; dashboard 20 lists which standards MiniSMO offers. PM stays empty until W9.
 
 ## W4. Lose notifications on purpose — run live
 
@@ -68,3 +75,44 @@ counters; severity changes as `AlarmAttributeValueChangeEvent`.
 1. `juju update-secret smo-credentials token=<new>`; expect a service restart and no authentication failures.
 2. Make the SMO create a new self-signed certificate; expect status "certificate not trusted"; run
    `trust-producer-certificate`, compare, confirm; expect active again.
+
+## W9. Turn on notifications and PM streaming — run in the lab
+
+Needs: W3 done; a SUBSCRIBE token; for PM, an OPERATE token (only to create the jobs).
+
+1. `bash install-lab.sh --notifications` (or answer "Y" at the end of W3).
+2. Make MiniSMO trust the connector: import `~/smo-lab-ca.pem` (FCAPS > NF Security > Certificates > IMPORT CA...,
+   notification receivers), or confirm the receiver by its fingerprint on newer builds.
+3. Give the OPERATE token when asked; the script creates the stream job (and the file job unless `demo-default`
+   exists).
+4. Wait two PM periods (about 10 minutes), then `juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics`.
+
+Expect (lab, revision 10): `smo_notifications_received_total` for the fault, file and streaming interfaces;
+`smo_pm_files_total{result="parsed"}` growing; `smo_stream_connections 1`; `smo_stream_units_total` for `info` and
+`data` growing; `smo_pm_series` unchanged when the stream starts (stream and files fill the same series). In MiniSMO's
+PerfMetricJobs table, `cos-stream` shows "Sent <time> on <stream address>".
+
+## W10. Repair logs after turning on HTTPS for COS — run in the lab
+
+Symptom: Prometheus panels have data, Loki panels ("Alarm log", "Most frequent problems") say "No data".
+
+1. `sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3`
+   shows `certificate signed by unknown authority`.
+2. `juju refresh kaldrivon-smo-observability-k8s --channel latest/edge` (revision 12 or later).
+3. `juju offer cos.ca:send-ca-cert cos-ca`, then
+   `juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca`.
+4. Grafana Explore, Loki, code mode: `{juju_application="kaldrivon-smo-observability-k8s"}`, last 15 minutes.
+
+Expect (lab, 2026-12-16): debug log "1 CA certificate(s) written for log forwarding"; the pod shows one restart; no
+new "Cannot flush" lines; 38 log lines in Explore within three minutes. The alarm panels fill with the next alarm
+events.
+
+## W11. Test a revision and promote it — run in the lab
+
+1. `juju refresh kaldrivon-smo-observability-k8s --channel latest/edge`; wait for active/idle.
+2. Right away: `show-collection-statistics` (interfaces up). After two PM periods: again (files, stream).
+3. If both are right: GitHub > Actions > `promote`, with the charm revision, its resource revision and
+   `latest/beta`.
+
+Expect: `juju info kaldrivon-smo-observability-k8s` (or the workflow log) lists the revision under `beta`. Revisions
+10 and 12 went to `latest/beta` this way on 2026-12-16.

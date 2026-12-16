@@ -45,6 +45,6 @@ Editions: Markdown (this folder), single-file HTML and PDF built with `python to
 | 24 | [Day-two operations and troubleshooting](24-day-two-operations.md) |
 | 25 | [Extending the application independently](25-extending-the-application.md) |
 | 26 | [Customer architecture and technical interviews](26-customer-architecture-and-interviews.md) |
-| — | [End-to-end walkthroughs W1-W8](walkthroughs.md) |
+| — | [End-to-end walkthroughs W1-W11](walkthroughs.md) |
 | — | [Quick reference Q1-Q14](quick-reference.md) |
 | — | [Glossary](glossary.md) |

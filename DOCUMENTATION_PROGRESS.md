@@ -17,19 +17,19 @@ are built and checked.
 |---|---|---|---|---|
 | 1 | The complete solution from the beginning | DRAFT 1 | code + live | 1894 |
 | 2 | Understanding Canonical and its technology portfolio | DRAFT 1 | conceptual, cited | 843 |
-| 3 | Linux fundamentals required for this project | DRAFT 1 | commands | 715 |
+| 3 | Linux fundamentals required for this project | DRAFT 2 | commands; lab lessons | 1703 |
 | 4 | Python programming from the beginning | DRAFT 1 | code, real outputs | 2139 |
 | 5 | Asynchronous Python and concurrent applications | DRAFT 1 | code, real outputs | 1782 |
 | 6 | Understanding APIs and telecom standards | DRAFT 1 | live capture | 2268 |
 | 7 | The connector's internal software architecture | DRAFT 1 | code | 2745 |
-| 8 | Containers and OCI images | DRAFT 1 | code; rock build from CI | 714 |
-| 9 | Kubernetes from the beginning | DRAFT 1 | manifests | 751 |
+| 8 | Containers and OCI images | DRAFT 2 | code; release facts | 1126 |
+| 9 | Kubernetes from the beginning | DRAFT 2 | manifests; lab output | 1750 |
 | 10 | Canonical Kubernetes | DRAFT 2 | lab output (LB incident, NodePort) | 1833 |
 | 11 | Juju from zero | DRAFT 2 | lab output (status, actions, hook failure) | 3371 |
 | 12 | Developing a Juju charm | DRAFT 1 | code, state tests | 1266 |
 | 13 | Understanding Pebble | DRAFT 2 | code; lab output | 1075 |
 | 14 | Canonical Observability Stack | DRAFT 2 | lab output; HTTPS and CA | 1190 |
-| 15 | Prometheus and OpenMetrics | DRAFT 1 | code + live counters | 919 |
+| 15 | Prometheus and OpenMetrics | DRAFT 2 | code; lab counters | 1401 |
 | 16 | Grafana dashboard engineering | DRAFT 2 | code; rendered in the lab | 1035 |
 | 17 | Loki, events and logs | DRAFT 2 | lab: labels, Explore, TLS fault | 1087 |
 | 18 | Ceph and distributed storage | DRAFT 1 | conceptual, cited | 530 |
@@ -38,16 +38,16 @@ are built and checked.
 | 21 | Security and identity | DRAFT 1 | code + live | 1797 |
 | 22 | Testing and software delivery | DRAFT 1 | code + CI | 1624 |
 | 23 | Complete laboratory installation | DRAFT 2 | profile 2 run end to end; profile 3 live | 2424 |
-| 24 | Day-two operations and troubleshooting | DRAFT 1 | code + live | 737 |
+| 24 | Day-two operations and troubleshooting | DRAFT 2 | lab cases | 1733 |
 | 25 | Extending the application independently | DRAFT 1 | code + git history | 1384 |
 | 26 | Customer architecture and technical interviews | DRAFT 1 | synthesis | 2176 |
-| — | Walkthroughs W1-W8 | DRAFT 1 (W1, W2, W4, W5, W7 run live; W3, W6, W8 need the lab) | | 557 |
+| — | Walkthroughs W1-W11 | DRAFT 2 (W1, W2, W4, W5, W7 run in development; W3, W9, W10, W11 in the lab; W6, W8 not yet) | | 933 |
 | — | Quick references Q1-Q14 | DRAFT 1 | | 567 |
 | — | Glossary | DRAFT 1 | | 480 |
 | — | HTML edition (single file, offline, search, dark mode) | BUILT | `python tools/build_handbook.py` | |
 | — | PDF edition | BUILT (A4, about 90 pages) | wkhtmltopdf from the print HTML | |
 
-Total: about 40k words. This is a complete first draft, **not** the 250-400 page target of the original plan:
+Total: about 45k words. This is a complete first draft, **not** the 250-400 page target of the original plan:
 the target needs roughly three times the text. Planned expansion, in order:
 
 1. Run the lab (Windows or Mint profile) and replace every "not yet captured" / "(verify)" with real output and
