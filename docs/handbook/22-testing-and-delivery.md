@@ -169,7 +169,7 @@ Channels say how much trust a build has earned:
 | stable | candidate plus time, no open critical issues |
 
 Moving a revision between channels needs no rebuild: `charmcraft release <charm> --revision=N --channel=latest/beta
---resource=connector-image:M`. The store token lives only in the repository secret `CHARMHUB_TOKEN`.
+--resource=connector-image:M`. The store token lives only in the repository secret `CHARMHUB_TOKEN`. In this repository the `promote` workflow does exactly that, run by hand from GitHub Actions.
 
 ## 22.10 Writing the test report honestly
 

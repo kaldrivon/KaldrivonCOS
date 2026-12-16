@@ -130,7 +130,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md` (run 
 | L51 | Notification step: lab CA, NodePort, subscriptions, PM jobs | PASS | alarm notifications and notifyFileReady on; jobs HTTP 201 |
 | L52 | PM from MiniSMO PerfMetricJob files on dashboard 04 | PASS | 265 series, newest period 3 min |
 | L53 | Geographic dashboard base map | FAIL, fixed in dashboards | default basemap needs an API key; OpenStreetMap now |
-| L54 | Stream values in the lab | PASS on MiniSMO's side | MiniSMO job status: 17:25 period sent on a connection after the connector restart; the connector's counters to be read with `show-collection-statistics` (revision 10) |
+| L54 | Stream values in the lab | PASS | revision 10, MiniSMO 5dfe896: `smo_stream_connections` 1, 11 info and 11 data units, still 265 PM series (stream names equal file names, no duplicates) |
 | — | `install-lab.sh --charm-only`; HA with two units | NOT EXECUTED | |
 
 ## 2g. MiniSMO 0.7.2 at 5dfe896: stream fixes and receivers trusted on first use, 2026-12-15

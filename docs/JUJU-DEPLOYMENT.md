@@ -19,7 +19,9 @@ Build locally: `python3 charm/sync_assets.py && cd charm && charmcraft pack`.
 
 Releases: pushing a tag `vX.Y.Z` (matching `pyproject.toml` and `containers/rockcraft.yaml`) runs
 `.github/workflows/release.yaml`, which packs the rock and the charm on an Ubuntu 24.04 runner, uploads both to
-Charmhub and releases them to `latest/edge`. Promote to stable by hand with `charmcraft release … --channel=latest/stable`.
+Charmhub and releases them to `latest/edge`. Move an existing revision to another channel (beta, candidate, stable) with the `promote` workflow
+(GitHub Actions, run by hand: charm revision, resource revision, channel), or by hand with
+`charmcraft release … --channel=latest/stable`.
 
 ## Relations
 
