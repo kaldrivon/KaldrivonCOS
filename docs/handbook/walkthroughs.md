@@ -94,10 +94,12 @@ for a few minutes after, because applying the token restarts the connector and M
 **Certificate.** MiniSMO issues a new northbound certificate (same key, new fingerprint) when the address it
 advertises changes.
 
-1. MiniSMO: SYSTEM > Settings > General, Operations: set the advertised host to a name, for example `minismo.lab`.
+1. MiniSMO: SYSTEM > Settings > General, section "Platform and northbound", field "Address given to other
+   systems": set it to a name, for example `minismo.lab`.
 2. Expect `check-connectivity` to show `tls_error` on every interface, and the status "certificate changed or no
    longer trusted" (revision 14 and later; earlier revisions kept showing `active` until the next rediscovery).
-3. `trust-producer-certificate`, compare the fingerprint with MiniSMO's API access page, confirm with
+3. `trust-producer-certificate`, compare the fingerprint with MiniSMO's Northbound > API & Webhooks page (not the
+   Access tab: that is the web UI's certificate, a different one), confirm with
    `fingerprint=...`; expect `active`.
 4. Clear the advertised host again (the certificate keeps its names and does not change a second time). While it is
    set, PM file downloads to `minismo.lab` fail if the VM cannot resolve that name; the stream and alarms are not

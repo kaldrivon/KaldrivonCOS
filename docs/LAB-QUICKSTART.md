@@ -144,7 +144,7 @@ juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
 ```
 
 The last command shows MiniSMO's certificate and its SHA-256 fingerprint. Compare it with the fingerprint MiniSMO
-shows (0.7.2: under API access). If they are identical:
+shows (MiniSMO 0.7.2: Northbound > API & Webhooks, "Certificate SHA-256" in the listener line at the top; not the Access tab, which shows the web UI's certificate). If they are identical:
 
 ```bash
 juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>

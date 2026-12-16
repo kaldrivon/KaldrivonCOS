@@ -96,7 +96,8 @@ MiniSMO runs on Windows; the VM reaches it through the laptop's address on the V
    **(verify** where MiniSMO 0.7.2 sets them).
 
 6. Create a **read-only API token** in MiniSMO (a SUBSCRIBE token if you want live notifications later) and keep it
-   at hand. MiniSMO also shows its certificate's **SHA-256 fingerprint** under API access; keep that window open.
+   at hand. MiniSMO also shows its northbound certificate's **SHA-256 fingerprint** under **Northbound > API & Webhooks** (the
+   listener line at the top; the *Access* tab in Settings shows a different certificate, the web UI's); keep that window open.
 
 ## 6. Run the installer in the VM
 

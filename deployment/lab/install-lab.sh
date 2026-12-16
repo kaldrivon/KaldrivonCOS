@@ -251,7 +251,7 @@ for k in ("subject","issuer","valid-until","host-name-matches","warning","sha256
 [ -n "$fp" ] || fail "could not read the certificate; check the address and that the VM can reach it"
 echo
 echo "Compare the SHA-256 fingerprint above with the one your management system shows"
-echo "(MiniSMO: Settings > API access). Trust it only if they are identical."
+echo "(MiniSMO: Northbound > API & Webhooks, Certificate SHA-256). Trust it only if they are identical."
 read -rp "Trust this certificate? [y/N] " ok
 case "$ok" in
   y|Y|yes) juju run "$APP/leader" trust-producer-certificate fingerprint="$fp" >/dev/null && echo "trusted";;
