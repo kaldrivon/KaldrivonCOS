@@ -19,7 +19,6 @@ tests:
             exp_annotations:
               summary: "lab: 1 critical network alarm(s) active"
               description: "Critical alarms reported by the Fault Supervision MnS. Details: dashboard 02 Fault Management."
-              runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#critical-alarms
 
   - name: initial sync does not count as an alarm storm
     interval: 1m
@@ -49,4 +48,3 @@ tests:
             exp_annotations:
               summary: "lab: 3gpp-fault-mns not reachable from the connector"
               description: "Data from this interface is going stale. Not necessarily an SMO failure (network, TLS, token)."
-              runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#interface-unavailable

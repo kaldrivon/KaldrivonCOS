@@ -44,6 +44,9 @@ First version.
 - Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
   (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
+- Dashboards, alert rules and actions no longer point to project-internal documents: alerts carry their hint in the
+  description (no repository links), the standards dashboard and `show-standards-coverage` explain "not offered" in
+  plain words.
 - When the management system's certificate changes, the status says so at once ("certificate changed or no longer
   trusted"); the connector reports an interface as failing from its latest collection, not only from the last
   discovery.

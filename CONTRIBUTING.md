@@ -10,6 +10,10 @@ Rules that keep the project what it is:
    as interoperability evidence.
 4. **Docs with code.** Update `docs/` (and regenerate `docs/METRICS-CATALOG.md`, dashboards, charm assets) in the
    same change. The handbook describes the real code.
+5. **Nothing internal in what operators see.** Dashboards, alert rules (summaries, descriptions), charm status
+   messages and action results are read by people who may not have this repository: no links into it, no file
+   names from `docs/`, no gap or proposal numbers, no test-run references, no product names of a test peer. Give
+   the operator hint itself in plain words. `tools/check_docs.py` checks the alert rules for repository links.
 
 Before a pull request:
 
@@ -20,6 +24,7 @@ python3 dashboards/build_dashboards.py && python3 dashboards/check_queries.py
 python3 charm/sync_assets.py --check
 python3 tools/gen_metrics_catalog.py --check
 python3 tools/check_docs.py
+promtool check rules alert-rules/smo-observability.rules && promtool test rules alert-rules/tests/rules_test.yml
 python3 tools/build_handbook.py                     # handbook HTML + PDF (needs pandoc, wkhtmltopdf)
 ```
 

@@ -522,7 +522,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         caps = self._capabilities() or {}
         event.set_results({"interfaces": json.dumps({k: {"standard": v.get("standard"), "status": v.get("status")}
                                                      for k, v in (caps.get("interfaces") or {}).items()}),
-                           "gaps": "docs/INTEROPERABILITY-GAPS.md in the connector repository"})
+                           "note": "not_offered: the management system does not provide it; not_configured: "
+                                   "turned off in the connector's configuration"})
 
     def _fetch_certificate(self, url: str) -> dict:
         proc = self.container.exec(["smo-observability", "fetch-certificate", "--url", url], timeout=30)

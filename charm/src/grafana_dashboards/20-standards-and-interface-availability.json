@@ -220,7 +220,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "| Interface | Specification | Data |\n|---|---|---|\n| 3gpp-fault-mns | 3GPP TS 28.532 Fault Supervision MnS | Active alarms, notifications |\n| 3gpp-prov-mns | 3GPP TS 28.532 Provisioning MnS, TS 28.622 NRM | Allowlisted MO attributes, intent reports |\n| 3gpp-file-data-reporting-mns | 3GPP TS 28.532 + TS 32.435 XML | PM measurement files |\n| tmf639-resource-inventory | TM Forum TMF639 v4 | Network function list |\n| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n\nGaps and missing interfaces: see `docs/INTEROPERABILITY-GAPS.md` in the connector repository."
+        "content": "| Interface | Specification | Data |\n|---|---|---|\n| 3gpp-fault-mns | 3GPP TS 28.532 Fault Supervision MnS | Active alarms, notifications |\n| 3gpp-prov-mns | 3GPP TS 28.532 Provisioning MnS, TS 28.622 NRM | Allowlisted MO attributes, intent reports |\n| 3gpp-file-data-reporting-mns | 3GPP TS 28.532 + TS 32.435 XML | PM measurement files |\n| tmf639-resource-inventory | TM Forum TMF639 v4 | Network function list |\n| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n\nAn interface shown as not offered is either not provided by this management system or not configured in the connector; the connector collects through the others."
       }
     },
     {

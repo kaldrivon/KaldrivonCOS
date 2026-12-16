@@ -56,9 +56,15 @@ def main() -> int:
     trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text()
     anchors = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-") for h in re.findall(r"^## (.+)$", trouble, re.M)}
     for rules in (ROOT / "alert-rules").glob("*.rules"):
-        for a in re.findall(r"TROUBLESHOOTING\.md#([a-z0-9-]+)", rules.read_text()):
+        text = rules.read_text()
+        for a in re.findall(r"TROUBLESHOOTING\.md#([a-z0-9-]+)", text):
             if a not in anchors:
                 errs.append(f"{rules.name}: runbook anchor #{a} missing in TROUBLESHOOTING.md")
+        for name in re.findall(r"alert: ([A-Za-z]+)", text):         # every alert has a runbook entry
+            if name not in trouble:
+                errs.append(f"{rules.name}: alert {name} not described in TROUBLESHOOTING.md")
+        if "github.com" in text or "docs/" in text:                   # shipped to users: no repository links
+            errs.append(f"{rules.name}: links into the repository; put the operator hint in the description")
     print(f"{len(docs)} documents checked, {len(errs)} problems")
     for e in errs:
         print("  " + e)

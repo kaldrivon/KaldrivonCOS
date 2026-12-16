@@ -425,7 +425,8 @@ def standards() -> D:
         "| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n"
         "| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n"
         "| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n\n"
-        "Gaps and missing interfaces: see `docs/INTEROPERABILITY-GAPS.md` in the connector repository.")})
+        "An interface shown as not offered is either not provided by this management system or not configured in "
+        "the connector; the connector collects through the others.")})
     d.panel("timeseries", "Reachability history", [q('smo_interface_up{source=~"$source"}', "{{interface}}")], w=24, h=8,
             field_extra={"min": 0, "max": 1, "custom": {"lineInterpolation": "stepAfter"}})
     return d

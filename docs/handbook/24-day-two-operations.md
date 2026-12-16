@@ -5,7 +5,9 @@ capacity, and a fault-finding method that works along the chain from SMO to Graf
 
 **Key terms:** runbook, rotation, refresh, rollback, staleness, cardinality, alert fatigue, chain of custody.
 
-The alert-by-alert runbook is `docs/TROUBLESHOOTING.md` (every alert rule links to its section). This chapter adds
+The alert-by-alert runbook is `docs/TROUBLESHOOTING.md` (every alert is described there under its name; the rules
+themselves carry a short hint in their description and no links, because they are shown to operators who may not
+have access to this repository). This chapter adds
 the method and the routine work.
 
 ---
