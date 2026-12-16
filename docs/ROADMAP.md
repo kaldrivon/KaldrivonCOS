@@ -1,14 +1,22 @@
 # Roadmap
 
-## 0.1.x (hardening)
+## 0.1.0 (done 2026-12-16)
 
-- Done 2026-12-15/16: first real Juju / COS deployment (Windows lab), outputs in TEST-REPORT; `promtool` rule checks and
-  rule tests in CI; dashboards rendered in COS Grafana; Loki labels checked in Explore.
-- Still to do: HA failover on a real cluster, `--charm-only` on an existing controller, token and certificate rotation
-  in the lab (walkthroughs W6, W8).
-- Image build in CI; image signing. (Done: hashes in `requirements.lock`, CycloneDX SBOM checked in CI.)
-- Live tests with the MiniSMO Demo Network (DEMO-O-CU-CP / -O-CU-UP / -O-DU / -O-RU / DEMO-OCLOUD), VES re-emit
-  and intents.
+- First real Juju / COS deployment (Windows lab), outputs in TEST-REPORT; `promtool` rule checks and rule tests in CI;
+  dashboards rendered in COS Grafana; Loki labels checked in Explore.
+- In the lab: token and certificate rotation, two-unit active-standby failover (one machine), `--charm-only` on an
+  existing controller.
+- Live against MiniSMO 0.7.2: Demo Network NFs (files, streams, map), VES re-emit, intent reports, refused
+  subscriptions.
+- Image build in CI (rock in the release workflow, Dockerfile in CI); hashes in `requirements.lock`, CycloneDX SBOM
+  checked in CI.
+
+## 0.1.x
+
+- Image signing (cosign or Charmhub-side), once a key-management decision is made.
+- HA failover with a real node failure (needs a second machine).
+- Charmhub public listing review.
+- Handbook: expand chapters 2, 6, 18-20, 22, 25, 26.
 
 ## Next (from MiniSMO 0.7.2 testing)
 

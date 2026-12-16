@@ -1,7 +1,6 @@
 # Kaldrivon SMO Observability for COS 0.1.0 — Release Notes
 
-First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, channels `latest/edge` and `latest/beta`, revision 19
-(image resource revision 18). License: Apache 2.0.
+First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, revision 20 (image resource revision 19). License: Apache 2.0.
 
 ## In this release
 
@@ -26,6 +25,7 @@ First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, channels `la
 - With Kaldrivon MiniSMO 0.7.2 and its Demo Network, on a Windows laptop with a Multipass VM (Canonical Kubernetes,
   Juju 3.6, COS Lite): installation, alarms, notifications, measurement files and streams, dashboards, logs, token
   change and certificate change; two connector units in active-standby on one machine.
+- Live with MiniSMO: VES measurement re-emit and intent reports.
 
 ## Not tested yet
 
