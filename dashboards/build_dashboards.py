@@ -100,7 +100,7 @@ def var_ds(name, kind, label):
 
 
 DS_VARS = [var_ds("prometheusds", "prometheus", "Prometheus"), var_ds("lokids", "loki", "Loki")]
-SOURCE = var_query("source", "Source", "label_values(smo_interface_up, source)")
+SOURCE = var_query("source", "Source", "label_values(smo_interface_supported, source)")
 NF = var_query("nf", "Network function", 'label_values(smo_managed_element_info{source=~"$source"}, nf)')
 NF_TYPE = var_query("nf_type", "NF type", 'label_values(smo_managed_element_info{source=~"$source"}, nf_type)')
 SEV_VAR = {"name": "severity", "label": "Severity", "type": "custom", "multi": True, "includeAll": True,

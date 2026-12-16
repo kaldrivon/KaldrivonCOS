@@ -46,6 +46,8 @@ First version.
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
 - Discovery treats HTTP 429 (rate limited) and 502/503/504 as temporary: a short Retry-After is waited out once, and
   discovery runs again every minute until such an interface answers (before: only after an hour).
+- Dashboards: a connector appears in the Source selector as soon as it has checked its management system, also when
+  every interface fails (before: only after its first successful or failed collection).
 - `install-lab.sh` says when the token is already stored and is not asked again.
 - `install-lab.sh` checks the management system's address (name resolves, port answers) before deploying anything.
 - Active-standby: every replica labels its pod `leader` or `standby` from the start (a standby that never changed

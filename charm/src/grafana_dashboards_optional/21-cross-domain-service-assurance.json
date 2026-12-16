@@ -44,10 +44,10 @@
           "uid": "${prometheusds}"
         },
         "query": {
-          "query": "label_values(smo_interface_up, source)",
+          "query": "label_values(smo_interface_supported, source)",
           "refId": "source"
         },
-        "definition": "label_values(smo_interface_up, source)",
+        "definition": "label_values(smo_interface_supported, source)",
         "refresh": 2,
         "multi": true,
         "includeAll": true,
