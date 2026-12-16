@@ -9,8 +9,8 @@ description: |
   Canonical Observability Stack: metrics to Prometheus, events to Loki, dashboards to Grafana.
   Read-only toward the managed network: it never acknowledges or clears alarms or changes configuration.
 links:
-  source: https://github.com/kaldrivon/KaldrivonCOS
-  issues: https://github.com/kaldrivon/KaldrivonCOS/issues
+  source: https://kaldrivon.com
+  issues: https://kaldrivon.com
 
 base: ubuntu@24.04
 platforms:
