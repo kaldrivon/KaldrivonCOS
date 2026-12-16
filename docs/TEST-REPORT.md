@@ -146,6 +146,7 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live
 | L59 | TRUST with the right fingerprint releases what was held | PASS | refused without confirmation or with another fingerprint; held file announcement and stream delivered |
 | L60 | Leaf certificate trusted on first use on Python 3.12 | PASS | partial-chain flag needed and set; host name still checked |
 | L61 | Default Demo Network job `demo-default` (N91) | PASS in the user's lab | MiniSMO lists it with cos-files; the install script now skips cos-files when it exists |
+| L62 | Logs to Loki over HTTPS with the COS lab CA (`receive-ca-cert`, revision 12) | PASS | user's lab 2026-12-16: before, Pebble `Cannot flush logs to target "loki-logging/0" ... x509: certificate signed by unknown authority` and empty Loki panels; after refresh and `juju integrate ...:receive-ca-cert admin/cos.cos-ca`: "1 CA certificate(s) written", one container restart (RESTARTS 1), no flush errors, 38 lines in Grafana Explore within 3 minutes |
 
 ## 3. Not executed in this environment
 
