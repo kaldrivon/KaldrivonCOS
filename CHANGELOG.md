@@ -39,6 +39,9 @@ First version.
 - Geographic dashboard: NF coordinates are also read when the inventory gives them inside the NF's site
   (TMF639 place as a GeographicSite with a GeographicLocation point), which is how MiniSMO reports NFs that have
   both a site and a location.
+- Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
+  (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
+  lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
 - Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily
   counts rounded; PM series count no longer coloured as an error; inventory table without Juju topology columns.

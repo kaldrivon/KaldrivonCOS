@@ -119,6 +119,7 @@ Make COS endpoints usable from the connector's model:
 juju offer cos.prometheus:metrics-endpoint prometheus-scrape
 juju offer cos.grafana:grafana-dashboard grafana-dashboards
 juju offer cos.loki:logging loki-logging
+juju offer cos.ca:send-ca-cert cos-ca          # needed when COS serves HTTPS (section 8 of the Windows guide)
 ```
 
 ## 6. Get the connector (inside the VM)
@@ -137,6 +138,7 @@ juju config kaldrivon-smo-observability-k8s source-id=minismo-lab smo-url=https:
   credentials-secret=$SECRET
 juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
 juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate kaldrivon-smo-observability-k8s admin/cos.cos-ca              # the COS CA, before Loki
 juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
 juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
 ```

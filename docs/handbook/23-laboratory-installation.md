@@ -162,6 +162,7 @@ or the charm; they are listed because the same symptoms appear in other labs.
 | PM dashboard empty | no PerfMetricJob on MiniSMO | jobs created by the notification stage, with an OPERATE token |
 | stream closed after 40 s | the server pinged and MiniSMO (0241fc0) did not answer pings | connector pings off; MiniSMO answers pings from 5dfe896 |
 | geographic dashboard: "API KEY REQUIRED" | Grafana's default base map provider needs a key | OpenStreetMap base map (revision 9) |
+| alarm log and "most frequent problems" empty; container log: `Cannot flush logs to target ... certificate signed by unknown authority` | after HTTPS for Grafana, Loki's push address went through Traefik with the COS lab CA, which Pebble did not trust | `receive-ca-cert` relation to COS's CA (revision 12) |
 | `show-collection-statistics` had no stream lines | labelled counters only appear after the first value; the stream had not connected yet after a refresh | zero values from startup (revision 11) |
 
 Two habits came out of this: run the script again after every fix rather than continuing by hand, and keep each

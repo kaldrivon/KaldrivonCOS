@@ -225,6 +225,7 @@ through the relation. For the connector:
 | `grafana-dashboard` (grafana_dashboard) | provides | the dashboard JSON, to Grafana |
 | `logging` (loki_push_api) | requires | Loki's push address, so Pebble can forward the logs |
 | `certificates` (tls-certificates) | requires, optional | a certificate for the HTTPS notification endpoint |
+| `receive-ca-cert` (certificate_transfer) | requires, optional | the CA behind COS's HTTPS addresses, so logs can be pushed to Loki |
 | `smo-peers` (peer) | between units | the shared stream secret and leadership data |
 
 You never configure Prometheus to scrape the connector, and you never upload a dashboard. The relation does it.

@@ -1,4 +1,5 @@
 """Charm state-transition tests (ops.testing). The workload is simulated; no Juju or Kubernetes needed."""
+import json
 import sys
 from pathlib import Path
 
@@ -197,3 +198,61 @@ def test_certificate_names_the_callback_address(tmp_path):
         req = mgr.charm._cert_request()
         assert req.sans_ip == {"10.97.0.12"}
         assert any(n.endswith(".svc.cluster.local") for n in req.sans_dns)
+
+
+CA1 = "-----BEGIN CERTIFICATE-----\nQ09TLWNh\n-----END CERTIFICATE-----"
+KILL = ["python3", "-c", "import os, signal; os.kill(1, signal.SIGTERM)"]
+
+
+def ca_container(tmp_path, forwarding=False):
+    layers = {}
+    if forwarding:
+        layers["logs"] = ops.pebble.Layer({"log-targets": {"loki-logging/0": {
+            "override": "replace", "type": "loki", "location": "https://lb/cos-loki-0/loki/api/v1/push",
+            "services": ["all"]}}})
+    return testing.Container("connector", can_connect=True, layers=layers,
+                             mounts={"etc": testing.Mount(location="/etc/smo-observability", source=tmp_path / "etc"),
+                                     "ssl": testing.Mount(location="/etc/ssl/certs", source=tmp_path / "ssl")},
+                             execs={testing.Exec(["smo-observability", "--version"], stdout="0.1.0\n"),
+                                    testing.Exec(KILL)})
+
+
+def ca_relation(v1=True):
+    if v1:
+        return testing.Relation("receive-ca-cert", remote_app_data={"certificates": json.dumps([CA1]), "version": "1"})
+    return testing.Relation("receive-ca-cert", remote_units_data={0: {"ca": json.dumps(CA1), "certificate": json.dumps(CA1),
+                                                                     "chain": json.dumps([CA1]), "version": "0"}})
+
+
+def test_receive_ca_written_before_forwarding_without_restart(tmp_path):
+    (tmp_path / "etc").mkdir(); (tmp_path / "ssl").mkdir()
+    con, rel = ca_container(tmp_path), ca_relation()
+    loki = testing.Relation("logging", remote_units_data={0: {"endpoint": json.dumps(
+        {"url": "https://lb/cos-loki-0/loki/api/v1/push"})}})
+    c = ctx()
+    out = c.run(c.on.pebble_ready(con), testing.State(leader=True, containers={con}, relations={rel, loki}))
+    assert (tmp_path / "ssl" / "kaldrivon-receive-ca.pem").read_text().strip() == CA1
+    assert KILL not in [h.command for h in c.exec_history.get("connector", [])]     # CA first, then log targets
+    assert out.get_container("connector").plan.to_dict().get("log-targets")            # forwarding set up after it
+    assert out.get_relation(rel.id).local_app_data["version"] == "1"
+
+
+def test_receive_ca_v0_late_arrival_restarts_once(tmp_path):
+    (tmp_path / "etc").mkdir(); (tmp_path / "ssl").mkdir()
+    con, rel = ca_container(tmp_path, forwarding=True), ca_relation(v1=False)
+    c = ctx()
+    c.run(c.on.relation_changed(rel), testing.State(containers={con}, relations={rel}))
+    assert (tmp_path / "ssl" / "kaldrivon-receive-ca.pem").read_text().strip() == CA1
+    assert KILL in [h.command for h in c.exec_history["connector"]]
+    c2 = ctx()                                   # same CA again: nothing to do, no second restart
+    c2.run(c2.on.relation_changed(rel), testing.State(containers={con}, relations={rel}))
+    assert KILL not in [h.command for h in c2.exec_history.get("connector", [])]
+
+
+def test_receive_ca_removed_when_relation_goes(tmp_path):
+    (tmp_path / "etc").mkdir(); (tmp_path / "ssl").mkdir()
+    (tmp_path / "ssl" / "kaldrivon-receive-ca.pem").write_text(CA1 + "\n")
+    con, rel = ca_container(tmp_path), ca_relation()
+    c = ctx()
+    c.run(c.on.relation_broken(rel), testing.State(containers={con}, relations={rel}))
+    assert not (tmp_path / "ssl" / "kaldrivon-receive-ca.pem").exists()

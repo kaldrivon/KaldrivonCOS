@@ -14,7 +14,8 @@
 #
 # Environment overrides (optional):
 #   SMO_URL, SMO_SOURCE_ID, SMO_MODEL (default smo), SMO_CLOUD (cloud for a new connector model),
-#   COS_MODEL (default cos), COS_PROMETHEUS_OFFER, COS_GRAFANA_OFFER, COS_LOKI_OFFER (offer URLs; found automatically),
+#   COS_MODEL (default cos), COS_PROMETHEUS_OFFER, COS_GRAFANA_OFFER, COS_LOKI_OFFER, COS_CA_OFFER (offer URLs; found
+#   automatically),
 #   NOTIFICATIONS=y|n, CB_HOST (address of a cluster node the management system reaches; default the VM address),
 #   JOB_DN (where PM jobs are created, default SubNetwork=DEMO), LB_IP (free address for the lab load balancer),
 #   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
@@ -197,7 +198,7 @@ juju run -m "$COS_MODEL" ca/0 get-ca-certificate --format=json 2>/dev/null | pyt
 d=json.load(sys.stdin); r=next(iter(d.values())).get("results",{})
 print(r.get("ca-certificate") or r.get("ca") or "")' > "$HOME/cos-lab-ca.pem" || true
 for offer in "prometheus:metrics-endpoint prometheus-scrape" "grafana:grafana-dashboard grafana-dashboards" \
-             "loki:logging loki-logging"; do
+             "loki:logging loki-logging" "ca:send-ca-cert cos-ca"; do
   set -- $offer
   juju offers -m "$COS_MODEL" --format=json 2>/dev/null | grep -q "\"$2\"" || juju offer "$COS_MODEL.$1" "$2"
 done
@@ -205,6 +206,8 @@ fi   # end of COS deployment
 COS_PROMETHEUS_OFFER=${COS_PROMETHEUS_OFFER:-$(find_offer prometheus_scrape prometheus)}
 COS_GRAFANA_OFFER=${COS_GRAFANA_OFFER:-$(find_offer grafana_dashboard grafana)}
 COS_LOKI_OFFER=${COS_LOKI_OFFER:-$(find_offer loki_push_api loki)}
+# the CA behind COS's HTTPS addresses: Pebble must trust it to push logs to Loki through Traefik
+COS_CA_OFFER=${COS_CA_OFFER:-$(find_offer certificate_transfer cos-ca)}
 
 # ------------------------------------------------------------------ 4. The connector
 juju switch "$CONTROLLER" >/dev/null
@@ -225,7 +228,7 @@ SECRET_URI=$(juju secrets --format=json | python3 -c 'import json,sys
 d=json.load(sys.stdin); k=next(k for k,v in d.items() if v.get("label")=="smo-credentials" or v.get("name")=="smo-credentials")
 print(k if k.startswith("secret:") else "secret:"+k)')                 # juju config wants the secret: URI form
 juju config "$APP" smo-url="$SMO_URL" source-id="$SMO_SOURCE_ID" credentials-secret="$SECRET_URI"
-for offer in "$COS_PROMETHEUS_OFFER" "$COS_GRAFANA_OFFER" "$COS_LOKI_OFFER"; do
+for offer in "$COS_CA_OFFER" "$COS_PROMETHEUS_OFFER" "$COS_GRAFANA_OFFER" "$COS_LOKI_OFFER"; do   # CA before Loki
   [ -n "$offer" ] || continue
   out=$(juju integrate "$APP" "$offer" 2>&1) || case "$out" in
     *"already exists"*) ;;                                              # already integrated: fine

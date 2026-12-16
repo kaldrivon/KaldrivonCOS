@@ -17,7 +17,8 @@ bash deployment/lab/install-lab.sh --charm-only
 Uses the current Juju controller (`juju switch` to choose another), creates the model `smo` if it is missing
 (`SMO_MODEL`, `SMO_CLOUD` to change), deploys the charm from Charmhub, stores the token as a Juju secret, sets
 `smo-url`, connects to COS through the offers the controller has (`prometheus_scrape`, `grafana_dashboard`,
-`loki_push_api`; or give `COS_PROMETHEUS_OFFER`, `COS_GRAFANA_OFFER`, `COS_LOKI_OFFER`), and asks you to confirm the
+`loki_push_api`, and `certificate_transfer` for the CA behind COS's HTTPS addresses; or give `COS_PROMETHEUS_OFFER`,
+`COS_GRAFANA_OFFER`, `COS_LOKI_OFFER`, `COS_CA_OFFER`), and asks you to confirm the
 management system's certificate. Nothing else on the cluster is installed or changed. Without any COS offers the
 connector still runs; run the script again once COS is offered.
 

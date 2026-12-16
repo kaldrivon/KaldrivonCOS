@@ -35,7 +35,7 @@ The charm never runs inside the workload; it talks to Pebble in the workload con
 | `parts` | charm plugin; compiled packages from wheels |
 | `containers`, `resources` | workload `connector` from OCI image resource `connector-image` |
 | `provides` | `metrics-endpoint` (prometheus_scrape), `grafana-dashboard` |
-| `requires` | `logging` (loki_push_api), `certificates` (tls-certificates, optional) |
+| `requires` | `logging` (loki_push_api), `certificates` (tls-certificates, optional), `receive-ca-cert` (certificate_transfer, optional) |
 | `peers` | `smo-peers` (shared application data, leader coordination) |
 | `config.options` | `smo-url`, `source-id`, `credentials-secret`, intervals, ... |
 | `actions` | `check-connectivity`, `trust-producer-certificate`, ... |

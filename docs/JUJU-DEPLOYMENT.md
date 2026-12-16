@@ -31,6 +31,7 @@ Charmhub and releases them to `latest/edge`. Move an existing revision to anothe
 | `grafana-dashboard` (provides) | `grafana_dashboard` | `grafana` (COS) | Dashboards 01–20 (and 21 when enabled) appear in Grafana |
 | `logging` (requires) | `loki_push_api` | `loki` (COS) | Pebble forwards the connector's stdout (events, logs) to Loki |
 | `certificates` (requires, optional) | `tls-certificates` | `self-signed-certificates`, Vault, … | Certificate for the HTTPS callback port |
+| `receive-ca-cert` (requires, optional) | `certificate_transfer` | COS's `ca` (`send-ca-cert`) | CA to trust when pushing logs to an HTTPS Loki address |
 | `smo-peers` (peer) | — | — | Reserved for coordination data |
 
 Cross-model with COS (COS in model `cos`):
@@ -43,6 +44,19 @@ juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
 juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
 juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
 ```
+
+When COS serves its addresses over HTTPS with a private CA (for example Traefik related to COS's `ca`), the
+connector's logs reach Loki only if the connector trusts that CA. Give it the CA through `receive-ca-cert`, before the
+Loki relation if you can:
+
+```bash
+juju offer cos.ca:send-ca-cert cos-ca
+juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+```
+
+Without it, Pebble reports `Cannot flush logs to target ... x509: certificate signed by unknown authority` in the
+container log and the Loki panels stay empty. If the CA arrives while log forwarding is already running, the charm
+restarts the workload container once, because Pebble reads its trusted certificates only at its first connection.
 
 ## Secrets
 

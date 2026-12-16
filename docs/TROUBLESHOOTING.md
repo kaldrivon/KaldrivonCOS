@@ -5,7 +5,7 @@ COS receive it? Work along the chain; each step has a metric or command.
 
 Quick commands (Juju): `juju status kaldrivon-smo-observability-k8s`, `juju debug-log --include kaldrivon-smo-observability-k8s/0`,
 `juju run kaldrivon-smo-observability-k8s/0 check-connectivity`, `juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics`,
-`juju ssh --container connector kaldrivon-smo-observability-k8s/0 pebble logs smo-observability -n 50`.
+`juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs smo-observability -n 50`.
 Plain Kubernetes: `kubectl -n smo-observability logs deploy/smo-observability`, `kubectl … exec … -- smo-observability check --config /etc/smo-observability/config/config.yaml`.
 
 ## Critical alarms
@@ -90,3 +90,19 @@ checking Prometheus capacity.
 | `set credentials-secret …` / `not found or not granted` | `juju add-secret`, `juju grant-secret`, `juju config credentials-secret=<uri>` |
 | `fault-subscribe needs TLS …` | integrate with a `tls-certificates` provider |
 | `waiting for the connector container` | image pulling or Pebble not up: `kubectl describe pod` |
+
+## Log panels empty (alarm log, most frequent problems)
+The Prometheus panels have data but every Loki panel says "No data": the connector's log lines do not reach Loki.
+Look at Pebble's own messages in the container log:
+
+```bash
+sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i -E 'loki|log target' | tail -5
+```
+
+- `Cannot flush logs to target ... x509: certificate signed by unknown authority`: COS serves Loki over HTTPS with a
+  private CA. Relate the connector to that CA (`receive-ca-cert`; `docs/JUJU-DEPLOYMENT.md`, "Cross-model with COS").
+  Logs held back while it failed are not resent: Pebble keeps only a small buffer.
+- No such lines and nothing in Grafana Explore for `{juju_application="kaldrivon-smo-observability-k8s"}`: check the
+  `logging` relation (`juju status --relations`).
+- Lines in Explore but the panels stay empty: check the dashboard's Loki data source selector at the top.
+

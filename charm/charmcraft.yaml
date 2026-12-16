@@ -61,6 +61,12 @@ requires:
     limit: 1
     optional: true
     description: Certificate for the HTTPS notification endpoint (TS 28.532 callbacks, VES).
+  receive-ca-cert:
+    interface: certificate_transfer
+    optional: true
+    description: CA certificates to trust for outgoing log forwarding, for example the CA behind COS's HTTPS
+      ingress (self-signed-certificates send-ca-cert). Without it, Pebble cannot push logs to an https Loki
+      address signed by a private CA.
 
 peers:
   smo-peers:

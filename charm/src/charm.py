@@ -40,6 +40,10 @@ WORKLOAD_UID = 584792          # the rock's non-root `_daemon_` user (containers
 DASHBOARD_21 = "src/grafana_dashboards_optional/21-cross-domain-service-assurance.json"
 PEER = "smo-peers"
 STREAM_KEY = "stream-target-secret"    # peer application data: random path segment of the stream target
+RECEIVE_CA = "receive-ca-cert"
+# Pebble's Loki client uses Go's default TLS settings: it trusts the container's system store, and Go reads every
+# file in /etc/ssl/certs once per process. The CA must therefore be in place before the first push.
+RECEIVE_CA_PATH = "/etc/ssl/certs/kaldrivon-receive-ca.pem"
 PIN_KEY = "producer-certificate"          # peer application data: {"url", "sha256", "pem"} (a public certificate)
 
 
@@ -57,6 +61,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             self, jobs=[{"static_configs": [{"targets": [f"*:{HTTP_PORT}"]}], "metrics_path": "/metrics"}],
             refresh_event=[self.on.connector_pebble_ready, self.on.update_status])
         self.dashboards = GrafanaDashboardProvider(self)
+        # observed before LogForwarder is created, so on pebble-ready the CA is written before log targets exist
+        for ev in (self.on.connector_pebble_ready, self.on.upgrade_charm, self.on[RECEIVE_CA].relation_changed,
+                   self.on[RECEIVE_CA].relation_broken):
+            self.framework.observe(ev, self._sync_receive_ca)
         self.log_forwarder = LogForwarder(self)
         self.tls = TLSCertificatesRequiresV4(self, "certificates", [self._cert_request()], mode=Mode.UNIT)
 
@@ -247,6 +255,66 @@ class SmoObservabilityCharm(ops.CharmBase):
             "log_level": str(c["log-level"]),
         }
         return cfg
+
+    def _receive_ca_pem(self, skip_relation: Optional[int] = None) -> str:
+        """PEM bundle from receive-ca-cert: certificate_transfer v1 (application data `certificates`, a JSON list)
+        or v0 (unit data `ca` and `chain`)."""
+        pems: set[str] = set()
+
+        def add(v) -> None:
+            if isinstance(v, str) and "BEGIN CERTIFICATE" in v:
+                pems.add(v.strip())
+
+        def decode(raw):
+            try:
+                return json.loads(raw)
+            except (TypeError, ValueError):
+                return raw
+
+        for rel in self.model.relations.get(RECEIVE_CA, []):
+            if rel.id == skip_relation:
+                continue
+            if self.unit.is_leader():
+                rel.data[self.app]["version"] = "1"          # ask the provider for v1 (application data)
+            if rel.app is not None:
+                v = decode(rel.data[rel.app].get("certificates"))
+                for c in v if isinstance(v, list) else [v]:
+                    add(c)
+            for u in rel.units:
+                d = rel.data[u]
+                add(decode(d.get("ca")))
+                ch = decode(d.get("chain"))
+                for c in ch if isinstance(ch, list) else [ch]:
+                    add(c)
+        return "\n".join(sorted(pems)) + "\n" if pems else ""
+
+    def _sync_receive_ca(self, event=None) -> None:
+        """Write the received CAs where Pebble's log forwarding finds them. If Pebble has already been forwarding
+        (it read its trusted certificates then), restart the workload container once so it reads them again."""
+        if not self.container.can_connect():
+            return
+        gone = event.relation.id if isinstance(event, ops.RelationBrokenEvent) else None
+        pem = self._receive_ca_pem(skip_relation=gone)
+        try:
+            current = self.container.pull(RECEIVE_CA_PATH).read() if self.container.exists(RECEIVE_CA_PATH) else ""
+        except ops.pebble.PathError:
+            current = ""
+        if pem == current:
+            return
+        if not pem:
+            self.container.remove_path(RECEIVE_CA_PATH)
+            return
+        forwarding = bool(self.container.get_plan().to_dict().get("log-targets"))
+        self.container.push(RECEIVE_CA_PATH, pem, make_dirs=True, permissions=0o644)
+        logger.info("receive-ca-cert: %d CA certificate(s) written for log forwarding", pem.count("BEGIN CERTIFICATE"))
+        if forwarding:
+            # Pebble keeps the trusted certificates it read at its first TLS connection; a container restart is the
+            # only way to make it read them again. Kubernetes restarts the container, Juju sends pebble-ready.
+            logger.warning("restarting the workload container once so Pebble trusts the new CA for log forwarding")
+            try:
+                self.container.exec(["python3", "-c", "import os, signal; os.kill(1, signal.SIGTERM)"]).wait()
+            except (ops.pebble.ExecError, ops.pebble.ChangeError, ops.pebble.APIError, ops.pebble.ConnectionError, ConnectionError):
+                pass                                          # Pebble went away while answering: expected
 
     def _layer(self) -> ops.pebble.LayerDict:
         return {
