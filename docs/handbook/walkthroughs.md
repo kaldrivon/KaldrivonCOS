@@ -2,8 +2,7 @@
 
 Eleven short, complete exercises that cross several chapters. Each lists what you need, the steps, and what you
 should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out in development against MiniSMO; 3, 8, 9, 10 and 11 in
-the user's Windows lab (December 2026). 6 has not been run yet; its expected results are written from the
-design.
+the user's Windows lab (December 2026), 6 included.
 
 ---
 
@@ -55,14 +54,22 @@ up); after a SIGKILL the next start deletes the orphan subscription and creates 
 Delete an NF with active alarms in the SMO. Expect (MiniSMO 0.7.2 e1246f8 and later): one `notifyClearedAlarm` per
 alarm, active count to 0, no corrections. With older producers: corrections of kind `cleared` on the next list read.
 
-## W6. Failover — lab
+## W6. Failover — run in the lab
 
-1. `juju config kaldrivon-smo-observability-k8s ha-mode=kubernetes-lease`; `juju add-unit kaldrivon-smo-observability-k8s`.
-2. Check exactly one unit reports `smo_leader 1`.
-3. Delete the leader pod.
+Needs: the lab from W3 (with W9 for the callback Service). Everything below is automated in `tests/lab/ha-test.sh`,
+which also restores the lab afterwards; by hand:
 
-Expect: the other unit becomes leader within about one lease duration, re-subscribes, and a list read restores the
-alarm state; the callbacks Service follows the `smo-observability/role=leader` label.
+1. `juju config kaldrivon-smo-observability-k8s ha-mode=kubernetes-lease`;
+   `juju scale-application kaldrivon-smo-observability-k8s 2`.
+2. `sudo k8s kubectl -n smo get pods -L smo-observability/role`: one `leader`, one `standby`.
+3. `show-collection-statistics` on each unit: `smo_leader 1` on the leader only.
+4. If `smo-callbacks` exists, its selector must include `smo-observability/role: leader` (the installer adds it when
+   HA is on at install time; otherwise patch it, see `docs/HIGH-AVAILABILITY.md`).
+5. Delete the leader pod and watch the roles.
+
+Expect (lab, 2026-12-16, revision 17): the standby becomes leader within seconds (3 s measured), collects at once,
+the callback Service follows it, and the deleted pod returns as standby. The first run (revision 15) found that a
+pod starting as standby was never labelled `standby`; that was fixed before the re-run.
 
 ## W7. Switch alarm standard — run live
 

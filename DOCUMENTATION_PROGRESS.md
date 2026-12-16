@@ -41,7 +41,7 @@ are built and checked.
 | 24 | Day-two operations and troubleshooting | DRAFT 2 | lab cases | 1733 |
 | 25 | Extending the application independently | DRAFT 1 | code + git history | 1384 |
 | 26 | Customer architecture and technical interviews | DRAFT 1 | synthesis | 2176 |
-| — | Walkthroughs W1-W11 | DRAFT 2 (W1, W2, W4, W5, W7 run in development; W3, W8, W9, W10, W11 in the lab; W6 not yet) | | 933 |
+| — | Walkthroughs W1-W11 | DRAFT 2 (W1, W2, W4, W5, W7 run in development; W3, W6, W8, W9, W10, W11 in the lab) | | 933 |
 | — | Quick references Q1-Q14 | DRAFT 1 | | 567 |
 | — | Glossary | DRAFT 1 | | 480 |
 | — | HTML edition (single file, offline, search, dark mode) | BUILT | `python tools/build_handbook.py` | |

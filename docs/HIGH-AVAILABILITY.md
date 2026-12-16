@@ -26,8 +26,8 @@ Two units on one machine (`juju config ... ha-mode=kubernetes-lease`, `juju scal
 `tests/lab/ha-test.sh`, charm revision 15: one unit collected (`smo_leader 1`), the other stood by (`smo_leader 0`);
 the callback Service pointed at the leader only; after the leader pod was deleted, the standby took over in **6 s**,
 collected at once, and the callback Service followed it. Found: a replica that started as standby never wrote its
-`standby` label (only changes of leadership were labelled); fixed afterwards and covered by a test. A node failure
-cannot be shown on one machine.
+`standby` label (only changes of leadership were labelled); fixed in revision 17 and covered by a test. Re-run on
+revision 17: all 9 checks passed, takeover in **3 s**. A node failure cannot be shown on one machine.
 
 ## Failover sequence
 
@@ -57,7 +57,7 @@ Graceful shutdown (rolling upgrade, drain): SIGTERM → the leader deletes its o
   poll are not seen. Active alarm state and counts are corrected by the next full read.
 - **PM:** files already listed are processed again after a takeover (state is in memory); values are idempotent
   (same period, same value).
-- **RPO/RTO:** RTO ≈ lease duration + one reconciliation when the leader dies without releasing the lease; 6 s
+- **RPO/RTO:** RTO ≈ lease duration + one reconciliation when the leader dies without releasing the lease; 3-6 s
   measured in the lab when its pod was deleted (graceful release); RPO for alarm state =
   0 after reconciliation (the producer holds the truth); lifecycle events in the gap may be missing.
 

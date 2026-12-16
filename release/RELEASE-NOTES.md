@@ -25,13 +25,13 @@ resource revision 14). License: Apache 2.0.
 
 - With Kaldrivon MiniSMO 0.7.2 and its Demo Network, on a Windows laptop with a Multipass VM (Canonical Kubernetes,
   Juju 3.6, COS Lite): installation, alarms, notifications, measurement files and streams, dashboards, logs, token
-  change and certificate change.
+  change and certificate change; two connector units in active-standby on one machine.
 
 ## Not tested yet
 
 - `install.sh --charm-only` and reusing an existing Juju controller on a production cluster.
-- Two connector units in active-standby was tested on one machine (takeover in 6 seconds); a full machine failure
-  has not been tested.
+- A full machine failure with two connector units in active-standby (tested on one machine: the standby takes
+  over within seconds when the active unit's pod goes away).
 - Windows Home with VirtualBox.
 
 ## Other management systems
