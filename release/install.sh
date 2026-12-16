@@ -98,6 +98,15 @@ if [ -z "${SMO_URL:-}" ]; then
   read -rp "Management system https address (e.g. https://192.168.1.50:8770): " SMO_URL
 fi
 case "$SMO_URL" in https://*) ;; *) fail "the address must start with https://";; esac
+# check the address before anything is deployed: a name this machine cannot resolve, or a closed port, would only
+# show up minutes later as "could not read the certificate"
+SMO_HOSTPORT=${SMO_URL#https://}; SMO_HOSTPORT=${SMO_HOSTPORT%%/*}
+SMO_HOST=${SMO_HOSTPORT%:*}; SMO_PORT=${SMO_HOSTPORT##*:}
+[ "$SMO_PORT" = "$SMO_HOSTPORT" ] && SMO_PORT=443
+getent hosts "$SMO_HOST" >/dev/null ||
+  fail "$SMO_HOST cannot be resolved here; use the management system's IP address or a DNS name this machine knows"
+timeout 5 bash -c ": </dev/tcp/$SMO_HOST/$SMO_PORT" 2>/dev/null ||
+  fail "nothing answers at $SMO_HOST:$SMO_PORT from here (firewall on the management system's machine, its listener address or port)"
 SMO_SOURCE_ID=${SMO_SOURCE_ID:-smo}
 if [ -z "$NOTIFY_ONLY" ] && ! juju show-secret -m "$CONTROLLER:$SMO_MODEL" smo-credentials >/dev/null 2>&1; then
   read -rsp "Read-only API token for the management system (input hidden): " SMO_TOKEN; echo
