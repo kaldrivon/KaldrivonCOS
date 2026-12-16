@@ -1,0 +1,52 @@
+# promtool test rules alert-rules/tests/rules_test.yml   (CI runs it; values are synthetic)
+rule_files: [../smo-observability.rules]
+evaluation_interval: 1m
+
+tests:
+  - name: critical alarms fire after 2 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'smo_alarms_active{severity="CRITICAL",source="lab"}'
+        values: '0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SmoCriticalAlarmsActive
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SmoCriticalAlarmsActive
+        exp_alerts:
+          - exp_labels: {severity: critical, domain: fault, source: lab}
+            exp_annotations:
+              summary: "lab: 1 critical network alarm(s) active"
+              description: "Critical alarms reported by the Fault Supervision MnS. Details: dashboard 02 Fault Management."
+              runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#critical-alarms
+
+  - name: initial sync does not count as an alarm storm
+    interval: 1m
+    input_series:
+      - series: 'smo_alarm_events_total{event="new",reason="initial_sync",source="lab"}'
+        values: '0 200 200 200'
+      - series: 'smo_alarm_events_total{event="new",reason="notification",source="lab"}'
+        values: '0 10 20 30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SmoAlarmStorm
+        exp_alerts: []
+
+  - name: an interface down for 5 minutes alerts
+    interval: 1m
+    input_series:
+      - series: 'smo_interface_up{interface="3gpp-fault-mns",source="lab"}'
+        values: '1 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SmoInterfaceUnavailable
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: SmoInterfaceUnavailable
+        exp_alerts:
+          - exp_labels: {severity: major, domain: connector, source: lab, interface: 3gpp-fault-mns}
+            exp_annotations:
+              summary: "lab: 3gpp-fault-mns not reachable from the connector"
+              description: "Data from this interface is going stale. Not necessarily an SMO failure (network, TLS, token)."
+              runbook_url: https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md#interface-unavailable

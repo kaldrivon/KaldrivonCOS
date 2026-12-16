@@ -153,9 +153,9 @@ Evidence: `tests/interoperability/evidence/2026-12-15-minismo-0.7.2-5dfe896-live
 | Area | Status | Reason |
 |---|---|---|
 | OCI image build | rock: EXECUTED in the release workflow (GitHub Actions, Ubuntu 24.04, `--destructive-mode`), published as Charmhub resource `connector-image`; `docker build`: NOT EXECUTED | no Docker daemon in the workspace |
-| `charmcraft pack` and Charmhub upload/release | EXECUTED in the release workflow (charm revision 4 on latest/edge, 2026-12-15) | |
-| Juju deploy, relations with COS, `install-lab.sh` | NOT EXECUTED | no Juju controller or Kubernetes; waiting for the lab machine |
-| Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | NOT EXECUTED | no COS; downloading Prometheus binaries was not allowed in this session. Dashboard queries were cross-checked against exported metric names only |
+| `charmcraft pack` and Charmhub upload/release | EXECUTED in the release workflow (up to charm revision 13 on latest/edge, 2026-12-16; revisions 10 and 12 promoted to latest/beta after lab checks) | |
+| Juju deploy, relations with COS, `install-lab.sh` | EXECUTED in the user's Windows lab (sections 2c-2g, L54, L62); `--charm-only` NOT EXECUTED | |
+| Prometheus scraping, `promtool check rules`, Grafana rendering, Loki queries | EXECUTED: COS Prometheus, Grafana and Loki in the user's lab (dashboards rendered, Loki via Explore, L62); in development, Prometheus 2.45 (Ubuntu package) scraping a live connector ran all 65 dashboard PromQL queries without error (2026-12-16); `promtool check rules` (15 rules) and `promtool test rules` (3 tests) run in CI | Loki queries of the dashboards were checked in Grafana only, not one by one |
 | Multi-replica failover on Kubernetes | NOT EXECUTED | Lease logic tested against a fake API server only |
 | Ceph-backed state, OpenStack/Sunbeam scenarios | NOT EXECUTED | not available |
 

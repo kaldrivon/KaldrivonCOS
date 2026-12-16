@@ -27,7 +27,8 @@ Updated: 2026-12-15 (session 4). Legend: DONE · PARTIAL · TODO · BLOCKED (rea
 | 4 | ProvMnS SubNetwork enumeration, TMF639 coordinates, dashboard 08 | DONE | live-tested on 0.7.2 |
 | 11 | Live interoperability with MiniSMO 0.7.1 | PARTIAL | backend + lab NETCONF NF; Demo Network NFs BLOCKED (not reachable) |
 | 12 | Docs, demo script, test report | DONE | |
-| 12 | Engineering handbook | DRAFT 1 COMPLETE | 26 chapters, walkthroughs, quick reference, glossary, HTML and PDF build; lab outputs to add (DOCUMENTATION_PROGRESS.md) |
+| 12 | Engineering handbook | DRAFT 2 IN PROGRESS | 26 chapters, 11 walkthroughs, quick reference, glossary, HTML and PDF build; expanding toward the page target (DOCUMENTATION_PROGRESS.md) |
 
-Outstanding dependencies: the lab machine (Juju + Canonical K8s + COS: deployment, dashboards rendered, Loki labels,
-HA on a cluster, `install-lab.sh` end to end), reachable MiniSMO Demo Network, `promtool`.
+Outstanding: HA failover on a cluster (two units), `install-lab.sh --charm-only` on an existing controller, token and
+certificate rotation in the lab, `docker build` of the plain Dockerfile. Done since the last update: lab deployment
+end to end with COS, dashboards rendered, Loki labels, live MiniSMO Demo Network, `promtool` in CI.

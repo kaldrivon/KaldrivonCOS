@@ -2,8 +2,10 @@
 
 ## 0.1.x (hardening)
 
-- First real Juju / COS deployment from LAB-QUICKSTART; fix what differs; record outputs in TEST-REPORT.
-- Run `promtool check rules` and render every dashboard in Grafana; Loki queries against real Pebble labels.
+- Done 2026-12-15/16: first real Juju / COS deployment (Windows lab), outputs in TEST-REPORT; `promtool` rule checks and
+  rule tests in CI; dashboards rendered in COS Grafana; Loki labels checked in Explore.
+- Still to do: HA failover on a real cluster, `--charm-only` on an existing controller, token and certificate rotation
+  in the lab (walkthroughs W6, W8).
 - Image build in CI; image signing. (Done: hashes in `requirements.lock`, CycloneDX SBOM checked in CI.)
 - Live tests with the MiniSMO Demo Network (DEMO-O-CU-CP / -O-CU-UP / -O-DU / -O-RU / DEMO-OCLOUD), VES re-emit
   and intents.
