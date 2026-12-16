@@ -71,6 +71,6 @@ jobs:
       - name: Health endpoint answers
         run: |
           mkdir -p /tmp/cfg && printf 'source:\n  id: ci\n  url: https://smo.invalid\n' > /tmp/cfg/config.yaml
-          docker run -d --name s -p 8080:8080 -v /tmp/cfg:/etc/smo-observability:ro smo-observability:ci
+          docker run -d --name smo-ci -p 8080:8080 -v /tmp/cfg:/etc/smo-observability:ro smo-observability:ci
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
-          docker logs s; exit 1
+          docker logs smo-ci; exit 1
