@@ -30,7 +30,8 @@ resource revision 14). License: Apache 2.0.
 ## Not tested yet
 
 - `install.sh --charm-only` and reusing an existing Juju controller on a production cluster.
-- Two connector units in active-standby (high availability).
+- Two connector units in active-standby was tested on one machine (takeover in 6 seconds); a full machine failure
+  has not been tested.
 - Windows Home with VirtualBox.
 
 ## Known limits

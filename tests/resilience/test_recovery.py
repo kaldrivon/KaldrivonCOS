@@ -65,9 +65,14 @@ class FakeK8s:
     def __init__(self):
         self.lease = None
         self.rv = 0
+        self.labels: dict[str, str] = {}
 
     def handler(self, req: httpx.Request):
         import json
+        if "/pods/" in req.url.path:                       # pod label patches
+            pod = req.url.path.rsplit("/", 1)[1]
+            self.labels[pod] = json.loads(req.content)["metadata"]["labels"]["smo-observability/role"]
+            return httpx.Response(200, json={})
         if req.method == "GET":
             return httpx.Response(404) if self.lease is None else httpx.Response(200, json=self.lease)
         body = json.loads(req.content)
@@ -123,3 +128,25 @@ async def test_orphan_subscription_deleted_after_crash(tmp_path, producer, runti
     assert producer.subscriptions == {}
     assert not list(tmp_path.iterdir())
     await rt2.client.aclose()
+
+
+async def test_pods_labelled_leader_and_standby_from_the_first_round(monkeypatch):
+    """Lab finding 2026-12-16: a replica that starts as standby never got its `standby` label."""
+    import asyncio
+    k = FakeK8s()
+    elect = {}
+    for pod in ("app-0", "app-1"):
+        monkeypatch.setenv("POD_NAME", pod)
+        e = LeaseElector("smo", "ns", 2, identity=pod,
+                         client=httpx.AsyncClient(transport=httpx.MockTransport(k.handler)), api="https://k8s")
+        e._set(await e.try_acquire())
+        await e._label_task
+        elect[pod] = e
+    assert k.labels == {"app-0": "leader", "app-1": "standby"}
+    k.labels.clear()
+    elect["app-1"]._set(False)                          # same role again: nothing to patch
+    assert elect["app-1"]._label_task.done() and k.labels == {}
+    monkeypatch.setenv("POD_NAME", "app-1")
+    elect["app-1"]._set(True)                           # takeover
+    await elect["app-1"]._label_task
+    assert k.labels == {"app-1": "leader"}

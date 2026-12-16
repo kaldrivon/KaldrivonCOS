@@ -298,6 +298,10 @@ y|Y|yes)
   esac
 
   say "Address the management system uses: $CB_URL"
+  # with two units in active-standby only the leader may receive notifications: select on the role label the
+  # connector puts on its pod (in single mode there is no such label, so select on the application only)
+  ROLE_SEL=""
+  [ "$(juju config "$APP" ha-mode)" = kubernetes-lease ] && ROLE_SEL=", smo-observability/role: leader"
   kc -n "$SMO_MODEL" apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Service
@@ -306,7 +310,7 @@ metadata:
   labels: {app.kubernetes.io/managed-by: install-lab}
 spec:
   type: NodePort
-  selector: {app.kubernetes.io/name: $APP}
+  selector: {app.kubernetes.io/name: $APP$ROLE_SEL}
   ports:
   - {name: https, port: 8443, targetPort: 8443, nodePort: $CB_PORT}
 EOF

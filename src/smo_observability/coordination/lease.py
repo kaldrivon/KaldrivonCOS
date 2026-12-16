@@ -49,6 +49,8 @@ class LeaseElector:
         self.identity = identity or os.environ.get("POD_NAME") or os.uname().nodename
         self.on_change = on_change
         self.leader = False
+        self._labelled: Optional[bool] = None     # role last written to the pod label; None: not written yet
+        self._label_task: Optional[asyncio.Future] = None
         self._api = api
         self._client = client
         self._stop = asyncio.Event()
@@ -70,6 +72,9 @@ class LeaseElector:
             log.info("leadership %s (%s)", "acquired" if leader else "lost", self.identity)
             if self.on_change:
                 self.on_change(leader)
+        # label on every round until the label matches the role: also the first round of a standby (no change of
+        # leadership there), and again after a refused or failed update
+        if self._labelled != leader and (self._label_task is None or self._label_task.done()):
             self._label_task = asyncio.ensure_future(self._label_pod(leader))
 
     async def _label_pod(self, leader: bool) -> None:
@@ -85,6 +90,8 @@ class LeaseElector:
                 headers={"Content-Type": "application/merge-patch+json"})
             if r.status_code >= 400:
                 log.warning("pod label update refused: HTTP %s", r.status_code)
+            else:
+                self._labelled = leader
         except Exception as e:  # noqa: BLE001
             log.warning("pod label update failed: %s", e)
 

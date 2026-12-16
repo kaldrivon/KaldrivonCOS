@@ -10,7 +10,7 @@
 #   3. only the leader collects (smo_leader 1 on one unit, 0 on the other)
 #   4. the notification Service (smo-callbacks, if it exists) sends traffic to the leader only
 #   5. after the leader pod is deleted, the other pod takes over within 60 s
-#   6. the new leader collects: all interfaces up
+#   6. the new leader collects: the interfaces it has read since taking over are up
 #   7. the deleted pod comes back as standby
 # It changes only the connector application (unit count, ha-mode) and the smo-callbacks Service selector, and
 # restores both unless --keep is given. Node failure cannot be shown on one machine.
@@ -85,7 +85,7 @@ if [ $HAS_SVC = 1 ]; then
     SEL_ADDED=1
   fi
   sleep 3
-  EP=$("${KC[@]}" get endpoints smo-callbacks -o jsonpath='{.subsets[*].addresses[*].targetRef.name}')
+  EP=$("${KC[@]}" get endpointslices -l kubernetes.io/service-name=smo-callbacks -o jsonpath='{.items[*].endpoints[*].targetRef.name}')
   echo "  endpoints: $EP"
   [ "$EP" = "$LEADER" ] && pass "smo-callbacks -> $LEADER only" || fail "smo-callbacks -> '$EP', expected $LEADER"
 fi
@@ -107,10 +107,10 @@ sleep 30
 if [ -n "$NEW" ]; then
   UP=$(stat_of "$(unit_of "$NEW")" "smo_interface_up")
   echo "$UP" | sed 's/^/  /'
-  if [ -n "$UP" ] && ! echo "$UP" | grep -q ' 0\.0$'; then pass "all interfaces up on $NEW"
-  else fail "interfaces not all up on $NEW"; fi
+  if [ -n "$UP" ] && ! echo "$UP" | grep -q ' 0\.0$'; then pass "interfaces collected so far are up on $NEW"
+  else fail "no interface up on $NEW"; fi
   if [ $HAS_SVC = 1 ]; then
-    EP=$("${KC[@]}" get endpoints smo-callbacks -o jsonpath='{.subsets[*].addresses[*].targetRef.name}')
+    EP=$("${KC[@]}" get endpointslices -l kubernetes.io/service-name=smo-callbacks -o jsonpath='{.items[*].endpoints[*].targetRef.name}')
     [ "$EP" = "$NEW" ] && pass "smo-callbacks follows to $NEW" || fail "smo-callbacks -> '$EP', expected $NEW"
   fi
 fi

@@ -11,8 +11,23 @@
 
 Only the leader runs collection loops, owns the Fault MnS subscription and exports network state. A standby answers
 health checks, exports self-monitoring only (`smo_leader 0`, uptime), and answers 503 to callbacks so the
-producer retries. The leader labels its pod `smo-observability/role=leader`, so the callback Service reaches only
-the leader (plain Kubernetes manifests).
+producer retries. Each replica labels its own pod `smo-observability/role=leader` or `standby` from its first lease
+round on, so a callback Service that selects `smo-observability/role: leader` reaches only the leader. The plain
+Kubernetes manifests do that; the lab installer does it when `ha-mode` is `kubernetes-lease` at the time it creates
+the `smo-callbacks` Service. If you turn HA on later, add the selector yourself:
+
+```bash
+sudo k8s kubectl -n smo patch svc smo-callbacks --type merge -p '{"spec":{"selector":{"smo-observability/role":"leader"}}}'
+```
+
+## Tested under Juju (lab, 2026-12-16)
+
+Two units on one machine (`juju config ... ha-mode=kubernetes-lease`, `juju scale-application ... 2`), test script
+`tests/lab/ha-test.sh`, charm revision 15: one unit collected (`smo_leader 1`), the other stood by (`smo_leader 0`);
+the callback Service pointed at the leader only; after the leader pod was deleted, the standby took over in **6 s**,
+collected at once, and the callback Service followed it. Found: a replica that started as standby never wrote its
+`standby` label (only changes of leadership were labelled); fixed afterwards and covered by a test. A node failure
+cannot be shown on one machine.
 
 ## Failover sequence
 
@@ -42,7 +57,8 @@ Graceful shutdown (rolling upgrade, drain): SIGTERM → the leader deletes its o
   poll are not seen. Active alarm state and counts are corrected by the next full read.
 - **PM:** files already listed are processed again after a takeover (state is in memory); values are idempotent
   (same period, same value).
-- **RPO/RTO (lab, not measured on Kubernetes):** RTO ≈ lease duration + one reconciliation; RPO for alarm state =
+- **RPO/RTO:** RTO ≈ lease duration + one reconciliation when the leader dies without releasing the lease; 6 s
+  measured in the lab when its pod was deleted (graceful release); RPO for alarm state =
   0 after reconciliation (the producer holds the truth); lifecycle events in the gap may be missing.
 
 ## Juju
