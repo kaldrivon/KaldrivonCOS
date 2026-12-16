@@ -70,7 +70,7 @@ Point the connector at the same SMO with `fault.interface: tmf642-alarm-manageme
 Forum-only system). Expect: same alarms, same metrics, `interface="tmf642-alarm-management"` on notification
 counters; severity changes as `AlarmAttributeValueChangeEvent`.
 
-## W8. Rotate a token and a certificate — lab (in progress)
+## W8. Rotate a token and a certificate — token run in the lab; certificate in progress
 
 **Token.** Needs a new MiniSMO token with the same rights as the old one (READ, plus SUBSCRIBE when notifications
 are on).
@@ -87,7 +87,9 @@ are on).
 
 Seen in the lab (2026-12-16): the first attempt stored an empty value (the paste had not landed in the hidden
 prompt). The charm went to `blocked` ("credentials-secret has no `token` value") and left the running connector on
-the old token, so nothing stopped; the length check in step 1 was added because of it.
+the old token, so nothing stopped; the length check in step 1 was added because of it. The second attempt passed:
+`active`, four interfaces up, still up after the old token was revoked (TEST-REPORT L63). The stream counters read 0
+for a few minutes after, because applying the token restarts the connector and MiniSMO reconnects for the next period.
 
 **Certificate.** MiniSMO issues a new northbound certificate (same key, new fingerprint) when the address it
 advertises changes.
