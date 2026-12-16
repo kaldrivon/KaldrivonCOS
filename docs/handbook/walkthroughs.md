@@ -1,8 +1,8 @@
 # End-to-end walkthroughs
 
 Eleven short, complete exercises that cross several chapters. Each lists what you need, the steps, and what you
-should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out in development against MiniSMO; 3, 9, 10 and 11 in the
-user's Windows lab (December 2026). 6 and 8 have not been run yet; their expected results are written from the
+should see. Walkthroughs 1, 2, 4, 5 and 7 were carried out in development against MiniSMO; 3, 8, 9, 10 and 11 in
+the user's Windows lab (December 2026). 6 has not been run yet; their expected results are written from the
 design.
 
 ---
@@ -70,7 +70,7 @@ Point the connector at the same SMO with `fault.interface: tmf642-alarm-manageme
 Forum-only system). Expect: same alarms, same metrics, `interface="tmf642-alarm-management"` on notification
 counters; severity changes as `AlarmAttributeValueChangeEvent`.
 
-## W8. Rotate a token and a certificate — token run in the lab; certificate in progress
+## W8. Rotate a token and a certificate — run in the lab
 
 **Token.** Needs a new MiniSMO token with the same rights as the old one (READ, plus SUBSCRIBE when notifications
 are on).
@@ -104,6 +104,11 @@ advertises changes.
 4. Clear the advertised host again (the certificate keeps its names and does not change a second time). While it is
    set, PM file downloads to `minismo.lab` fail if the VM cannot resolve that name; the stream and alarms are not
    affected.
+
+Seen in the lab (2026-12-16, TEST-REPORT L64): `check-connectivity` showed `tls_error` on every interface at once;
+the new fingerprint was confirmed against MiniSMO's Northbound > API & Webhooks page and everything came back. The
+status kept saying `active` in revision 13, which led to the clearer status of revision 14. A wrong turn worth
+remembering: MiniSMO's Settings > Access tab shows a fingerprint too, but of the web UI's certificate, not the API's.
 
 ## W9. Turn on notifications and PM streaming — run in the lab
 
