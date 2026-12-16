@@ -28,7 +28,7 @@ from .collection import pm_xml
 from .collection.backoff import Backoff
 from .configuration.settings import Settings
 from .discovery.capabilities import Capability, discover
-from .discovery.capabilities import _classify as classify
+from .discovery.capabilities import TRANSIENT, _classify as classify
 from .events.sink import EventSink
 from .metrics.exporter import Instruments, StateCollector
 from .models.alarm import Alarm
@@ -39,6 +39,7 @@ from .security.http import GuardedClient, is_tls_error
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
+RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
 
 class Runtime:
@@ -452,8 +453,9 @@ class Runtime:
             if self.leader:
                 with suppress(Exception):
                     await self.rediscover()
+            again = any(c.status in TRANSIENT for c in self.capabilities.values())
             with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._stop.wait(), timeout=REDISCOVER_S)
+                await asyncio.wait_for(self._stop.wait(), timeout=RETRY_DISCOVER_S if again else REDISCOVER_S)
 
     async def drop_subscription(self) -> None:
         if self.fault and self.fault.subscription_url:

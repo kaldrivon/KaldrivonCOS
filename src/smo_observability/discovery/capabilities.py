@@ -2,10 +2,12 @@
 
 Each probe is one GET. Result per interface: supported | not_offered (404, 405, 501) | unauthorized (401, 403) |
 unreachable (connection / TLS error) | invalid (answer is not the standard's shape) | not_configured.
-Discovery decides which collection loops run; it is repeated every hour and when an action asks for it.
+Discovery decides which collection loops run; it is repeated every hour, every minute while an interface
+failed in a way that may clear by itself (rate limited, unavailable, unreachable), and when an action asks for it.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Optional
@@ -29,6 +31,11 @@ class Capability:
         return asdict(self)
 
 
+# statuses that may clear by themselves: discovery runs again soon instead of after REDISCOVER_S
+TRANSIENT = frozenset({"rate_limited", "unavailable", "unreachable", "error"})
+MAX_RETRY_AFTER_S = 10
+
+
 def _classify(e: Exception) -> tuple[str, str]:
     if isinstance(e, httpx.HTTPStatusError):
         c = e.response.status_code
@@ -36,6 +43,11 @@ def _classify(e: Exception) -> tuple[str, str]:
             return "unauthorized", f"HTTP {c}"
         if c in (404, 405, 501):
             return "not_offered", f"HTTP {c}"
+        if c == 429:
+            ra = e.response.headers.get("retry-after", "")
+            return "rate_limited", "HTTP 429 too many requests" + (f", retry after {ra} s" if ra.isdigit() else "")
+        if c in (502, 503, 504):
+            return "unavailable", f"HTTP {c}"
         return "error", f"HTTP {c}"
     if is_tls_error(e):
         return "tls_error", "certificate or TLS negotiation failed: check ca_file and the host name in the URL"
@@ -56,6 +68,10 @@ async def discover(s: Settings, c: GuardedClient) -> dict[str, Capability]:
             return
         try:
             r = await c.get(url, params=params)
+            if r.status_code == 429:                    # rate limited: honour a short Retry-After once
+                ra = r.headers.get("retry-after", "")
+                await asyncio.sleep(min(int(ra), MAX_RETRY_AFTER_S) if ra.isdigit() else 2)
+                r = await c.get(url, params=params)
             r.raise_for_status()
             check(r.json())
             out[name] = Capability(name, std, url, "supported", checked=now)

@@ -173,3 +173,25 @@ async def test_standby_exports_no_network_state(producer, runtime_factory):
     await rt.client.aclose()
     assert samples(rt, "smo_alarms_active") == []
     assert samples(rt, "smo_leader") == [({}, 0.0)]
+
+
+async def test_discovery_waits_out_a_short_rate_limit(producer, runtime_factory):
+    """Lab finding 2026-12-16: a 429 at start-up left every interface unused for an hour."""
+    producer.rate_limit_next = 1                     # the first probe is refused once, Retry-After: 1
+    rt = runtime_factory()
+    caps = await rt.rediscover()
+    assert all(c.status in ("supported", "not_offered", "not_configured", "pending") for c in caps.values()), \
+        {k: c.status for k, c in caps.items()}
+
+
+async def test_lasting_rate_limit_is_transient_and_rechecked_soon(producer, runtime_factory):
+    from smo_observability.discovery.capabilities import TRANSIENT
+    producer.rate_limit_next = 100                   # refused on the retry too
+    rt = runtime_factory()
+    caps = await rt.rediscover()
+    limited = [c for c in caps.values() if c.status == "rate_limited"]
+    assert limited and all("HTTP 429" in c.detail for c in limited)
+    assert "rate_limited" in TRANSIENT and "unavailable" in TRANSIENT and "unauthorized" not in TRANSIENT
+    producer.rate_limit_next = 0
+    caps = await rt.rediscover()                     # the next round finds them
+    assert caps["3gpp-fault-mns"].status == "supported"

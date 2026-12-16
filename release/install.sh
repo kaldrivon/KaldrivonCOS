@@ -111,6 +111,9 @@ SMO_SOURCE_ID=${SMO_SOURCE_ID:-smo}
 if [ -z "$NOTIFY_ONLY" ] && ! juju show-secret -m "$CONTROLLER:$SMO_MODEL" smo-credentials >/dev/null 2>&1; then
   read -rsp "Read-only API token for the management system (input hidden): " SMO_TOKEN; echo
   [ -n "$SMO_TOKEN" ] || fail "a token is needed"
+elif [ -z "$NOTIFY_ONLY" ]; then
+  echo "The API token is already stored in this model (secret smo-credentials); it is not asked again."
+  echo "Do not paste a token now. To change it later: juju update-secret -m $SMO_MODEL smo-credentials token#file=<file>"
 fi
 
 if [ -z "$NOTIFY_ONLY" ]; then

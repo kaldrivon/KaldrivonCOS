@@ -260,6 +260,7 @@ starting points to tune.
 | Map shows no NFs | the management system gives no coordinates for them |
 | `multipass shell` times out after install | the VM is short of memory or stopped: `multipass restart cos-lab`; give it more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
 | Status `blocked` after changing the token | the new token was empty or lacks rights (section 10) |
+| `rate_limited` (HTTP 429) on every interface | the management system limits requests. MiniSMO also refuses a whole machine for a minute after repeated wrong tokens from it, which hits every connector on that machine: check that each connector's token is valid. The connector retries by itself |
 
 For support, send the output of `juju status -m smo` and
 `juju run kaldrivon-smo-observability-k8s/0 diagnostic-report`. Neither contains secrets.
@@ -319,8 +320,9 @@ juju run kaldrivon-smo-observability-k8s/0 check-connectivity
 ```
 
 Each interface shows `supported`, `not_offered`, `not_configured` (turned off in the connector), `unauthorized` (the
-account lacks rights), `tls_error` (certificate), `unreachable`, or `invalid` (it answers, but not in the standard
-format; send the output to the vendor and to us). Dashboard 20 shows the same.
+account lacks rights), `tls_error` (certificate), `unreachable`, `rate_limited` or `unavailable` (the system is
+busy; the connector tries again every minute), or `invalid` (it answers, but not in the standard format; send the
+output to the vendor and to us). Dashboard 20 shows the same.
 
 **What it cannot do:**
 - Fetch measurement files over SFTP or FTP; only HTTPS downloads are supported.

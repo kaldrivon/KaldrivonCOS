@@ -431,7 +431,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         ifs = caps.get("interfaces", {})
         ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
         bad = sorted(k for k, v in ifs.items()
-                     if v.get("status") in ("unauthorized", "unreachable", "tls_error", "error", "invalid"))
+                     if v.get("status") in ("unauthorized", "unreachable", "tls_error", "error", "invalid",
+                                           "rate_limited", "unavailable"))
         if any(v.get("status") == "tls_error" for v in ifs.values()):
             if self._trusted_pem():
                 event.add_status(ops.ActiveStatus("certificate changed or no longer trusted: compare the fingerprint, "

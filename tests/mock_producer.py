@@ -38,6 +38,7 @@ class MockProducer:
         self.mois: dict[str, dict] = {}
         self.resources: list[dict] = []
         self.fail_next = 0            # answer 500 to that many requests
+        self.rate_limit_next = 0      # answer 429 (Retry-After: 1) to that many requests
         self.requests: list[tuple[str, str]] = []
         self._ids = itertools.count(1)
 
@@ -82,6 +83,9 @@ class MockProducer:
             self.requests.append((req.method, req.url.path))
             if req.headers.get("authorization") != f"Bearer {self.token}":
                 return JSONResponse({"error": {"errorInfo": "unauthorized"}}, 401)
+            if self.rate_limit_next:
+                self.rate_limit_next -= 1
+                return JSONResponse({"error": {"code": "RATE_LIMITED"}}, 429, headers={"Retry-After": "1"})
             if self.fail_next:
                 self.fail_next -= 1
                 return JSONResponse({"error": {"errorInfo": "boom"}}, 500)

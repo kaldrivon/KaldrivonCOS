@@ -44,6 +44,9 @@ First version.
 - Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
   (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
+- Discovery treats HTTP 429 (rate limited) and 502/503/504 as temporary: a short Retry-After is waited out once, and
+  discovery runs again every minute until such an interface answers (before: only after an hour).
+- `install-lab.sh` says when the token is already stored and is not asked again.
 - `install-lab.sh` checks the management system's address (name resolves, port answers) before deploying anything.
 - Active-standby: every replica labels its pod `leader` or `standby` from the start (a standby that never changed
   role was left unlabelled); the lab installer points the notification Service at the leader when HA is on.
