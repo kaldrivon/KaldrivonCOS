@@ -195,3 +195,29 @@ async def test_lasting_rate_limit_is_transient_and_rechecked_soon(producer, runt
     producer.rate_limit_next = 0
     caps = await rt.rediscover()                     # the next round finds them
     assert caps["3gpp-fault-mns"].status == "supported"
+
+
+async def test_refused_subscription_is_not_an_interface_failure(producer, runtime_factory):
+    """Lab finding 2026-12-16: a READ token's refused subscription marked the fault interface down and counted
+    authentication failures every minute, although alarm polling worked."""
+    import asyncio
+    from smo_observability import runtime as rtmod
+    from prometheus_client import generate_latest
+    producer.read_only = True
+    rt = runtime_factory(fault={"subscribe": True, "callback_base_url": "https://c.test"})
+    await rt.rediscover()
+    await rt.sync_alarms()
+    task = asyncio.create_task(rt._subscription_loop())
+    for _ in range(50):
+        if rt.sink.events("subscription.refused"):
+            break
+        await asyncio.sleep(0.02)
+    rt._stop.set()
+    await task
+    ev = rt.sink.events("subscription.refused")
+    assert ev and ev[0]["http_status"] == 403 and "subscription rights" in ev[0]["hint"]
+    text = generate_latest(rt.registry).decode()
+    assert 'smo_interface_up{interface="3gpp-fault-mns",source="lab"} 1.0' in text          # polling decides
+    assert 'smo_subscription_active{interface="3gpp-fault-mns",source="lab"} 0.0' in text
+    assert "smo_authentication_failures_total{" not in text
+    assert rtmod.SUBSCRIPTION_REFUSED_RETRY_S >= 600

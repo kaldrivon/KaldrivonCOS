@@ -50,8 +50,11 @@ smo-credentials token=<new>` (the charm reacts to `secret-changed` and restarts 
 `smo_leader` (a standby does not collect).
 
 ## Subscription
-`SmoSubscriptionMissing`: only when `fault-subscribe=true`. Loki `collection.failed` on `3gpp-fault-mns` with
-`http_403` → the token may not subscribe (MiniSMO 0.7.1 needs OPERATE). Polling continues meanwhile.
+`SmoSubscriptionMissing`: only when `fault-subscribe=true` (or `pm-subscribe=true` for file announcements). Loki
+`subscription.refused` with `http_status` 401 or 403 → the token may read but not subscribe (MiniSMO: give it
+SUBSCRIBE rights); the connector tries again every 15 minutes, and a token update restarts it at once.
+`subscription.failed` → another reason, in `reason` and `detail`. Polling continues meanwhile and the interface stays
+up.
 Notifications not arriving although subscribed: check in the SMO whether deliveries fail (certificate of the
 callback not trusted, wrong `callback-base-url`, firewall to the NodePort).
 

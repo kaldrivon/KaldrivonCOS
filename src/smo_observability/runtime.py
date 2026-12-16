@@ -39,6 +39,7 @@ from .security.http import GuardedClient, is_tls_error
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
+SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
 
@@ -372,6 +373,23 @@ class Runtime:
         self._remember_subscription(None)
         return None
 
+    def _subscription_failed(self, iface: str, e: Exception, bo: Backoff) -> float:
+        """A subscription that could not be created is a subscription problem, not an interface failure: polling
+        keeps running and decides smo_interface_up. A refusal (401/403) usually means the token may read but not
+        subscribe; it is retried rarely and not counted as an authentication failure."""
+        src = self.settings.source.id
+        self.m.subscription_active.labels(src, iface).set(0)
+        code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
+        if code in (401, 403):
+            self.events.emit("subscription.refused", level="warning", source=src, interface=iface, http_status=code,
+                             hint="the token may read but not subscribe: give it subscription rights, or turn the "
+                                  "subscription off; alarms and files are still collected by polling")
+            return SUBSCRIPTION_REFUSED_RETRY_S
+        status, detail = classify(e)
+        self.events.emit("subscription.failed", level="warning", source=src, interface=iface, reason=status,
+                         detail=detail)
+        return bo.next_delay()
+
     async def _subscription_loop(self) -> None:
         bo = Backoff()
         src = self.settings.source.id
@@ -390,8 +408,7 @@ class Runtime:
                     self._reconcile_now.set()            # close the gap between the last poll and the subscription
                     bo.reset()
                 except Exception as e:  # noqa: BLE001
-                    self._fail(self.fault_if, e)
-                    delay = bo.next_delay()
+                    delay = self._subscription_failed(self.fault_if, e, bo)
             elif not self.leader and self.fault and self.fault.subscription_url:
                 await self.drop_subscription()
             with suppress(asyncio.TimeoutError):
@@ -422,8 +439,7 @@ class Runtime:
                                      notification_types=["notifyFileReady"])
                     bo.reset()
                 except Exception as e:  # noqa: BLE001
-                    self._fail(FILE_IF, e)
-                    delay = bo.next_delay()
+                    delay = self._subscription_failed(FILE_IF, e, bo)
             elif not self.leader and self.files.subscription_url:
                 await self.drop_file_subscription()
             with suppress(asyncio.TimeoutError):

@@ -44,6 +44,9 @@ First version.
 - Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
   (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
+- A subscription the management system refuses (for example a token without subscription rights) no longer marks
+  the interface as down or counts as an authentication failure; polling continues, `smo_subscription_active` is 0, a
+  `subscription.refused` event says why, and it is tried again after 15 minutes.
 - Discovery treats HTTP 429 (rate limited) and 502/503/504 as temporary: a short Retry-After is waited out once, and
   discovery runs again every minute until such an interface answers (before: only after an hour).
 - Dashboards: a connector appears in the Source selector as soon as it has checked its management system, also when

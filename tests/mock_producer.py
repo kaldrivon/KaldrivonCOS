@@ -39,6 +39,7 @@ class MockProducer:
         self.resources: list[dict] = []
         self.fail_next = 0            # answer 500 to that many requests
         self.rate_limit_next = 0      # answer 429 (Retry-After: 1) to that many requests
+        self.read_only = False        # the token may read but not subscribe (403 on POST /subscriptions)
         self.requests: list[tuple[str, str]] = []
         self._ids = itertools.count(1)
 
@@ -105,6 +106,8 @@ class MockProducer:
         async def subscribe(req):
             if (g := await guard(req)):
                 return g
+            if self.read_only:
+                return JSONResponse({"error": {"code": "FORBIDDEN", "message": "This token is read-only"}}, 403)
             body = await req.json()
             types = (body.get("filter") or {}).get("notificationTypes") or []
             if any(t not in self.supported_types for t in types):

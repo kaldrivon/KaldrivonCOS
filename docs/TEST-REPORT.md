@@ -40,7 +40,7 @@ server (`app.netconf.testserver --all-features --demo-events`, SYNTHETIC alarms 
 | # | Test | Result | Evidence / note |
 |---|---|---|---|
 | L1 | Capability discovery over verified TLS (FaultMnS, file data reporting, TMF639) | PASS | all three `supported` |
-| L2 | Wrong-scope / missing token reported as `unauthorized` | NOT EXECUTED live (PASS on mock) | |
+| L2 | Wrong-scope / missing token reported as `unauthorized` | PASS live (2026-12-16, MiniSMO b7f8005) | invalid token: `unauthorized` (HTTP 401) on all four interfaces. READ token with `fault.subscribe`: found that the refused subscription (403) marked the fault interface down and counted 7 authentication failures in 40 s although polling worked; fixed: `subscription.refused` event, `smo_subscription_active` 0, interface up, no authentication failures, retry after 15 min (re-run live: as described) |
 | L3 | Alarm list read (FaultMnS `GET /alarms`, `alarmCount`) and metrics by severity / NF | PASS | `smo_alarms_active` matched MiniSMO's list |
 | L4 | Reconciliation detects clears and changes without notifications (READ token, polling only) | PASS | `alarm.cleared reason=reconciled` |
 | L5 | Own FaultMnS subscription created with OPERATE token | PASS | `subscription.created …/subscriptions/1` |
