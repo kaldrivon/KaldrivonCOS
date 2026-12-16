@@ -223,3 +223,21 @@ async def test_stream_counters_show_zero_before_the_first_connection(runtime_fac
         await rt.stop()
     assert 'smo_stream_connections{source="lab"} 0.0' in text
     assert 'smo_stream_units_total{result="data",source="lab"} 0.0' in text
+
+
+async def test_capabilities_report_a_failing_interface_until_it_recovers(runtime_factory):
+    import ssl
+    from smo_observability.server.app import build
+    rt = runtime_factory()
+    await rt.rediscover()
+    iface = next(k for k, c in rt.capabilities.items() if c.status == "supported")
+    err = httpx.ConnectError("boom")
+    err.__cause__ = ssl.SSLCertVerificationError("certificate verify failed")
+    rt._fail(iface, err)                          # e.g. the producer's certificate changed
+    with TestClient(build(rt, callback_routes=False)) as c:
+        got = c.get("/capabilities").json()["interfaces"][iface]
+    assert got["status"] == "tls_error" and got["detail"].startswith("latest collection:")
+    rt._ok(iface)
+    with TestClient(build(rt, callback_routes=False)) as c:
+        assert c.get("/capabilities").json()["interfaces"][iface]["status"] == "supported"
+    await rt.client.aclose()

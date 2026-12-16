@@ -95,7 +95,8 @@ for a few minutes after, because applying the token restarts the connector and M
 advertises changes.
 
 1. MiniSMO: SYSTEM > Settings > General, Operations: set the advertised host to a name, for example `minismo.lab`.
-2. Expect status "certificate not trusted: run the trust-producer-certificate action" within a poll cycle.
+2. Expect `check-connectivity` to show `tls_error` on every interface, and the status "certificate changed or no
+   longer trusted" (revision 14 and later; earlier revisions kept showing `active` until the next rediscovery).
 3. `trust-producer-certificate`, compare the fingerprint with MiniSMO's API access page, confirm with
    `fingerprint=...`; expect `active`.
 4. Clear the advertised host again (the certificate keeps its names and does not change a second time). While it is

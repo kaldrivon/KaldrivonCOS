@@ -28,6 +28,7 @@ from .collection import pm_xml
 from .collection.backoff import Backoff
 from .configuration.settings import Settings
 from .discovery.capabilities import Capability, discover
+from .discovery.capabilities import _classify as classify
 from .events.sink import EventSink
 from .metrics.exporter import Instruments, StateCollector
 from .models.alarm import Alarm
@@ -74,6 +75,7 @@ class Runtime:
         self.files_secret = secrets.token_urlsafe(32)
         self.stream_secret = self._stream_secret() if s.streaming.enabled else None
         self.stream_connections: dict[str, stream_mns.Connection] = {}
+        self.failures: dict[str, tuple[str, str]] = {}    # interface -> (status, detail) of the last failed collection
         self.stream_memory = stream_mns.StreamMemory()
         self._file_lock = asyncio.Lock()
         self.leader = s.coordination.mode == "single"
@@ -100,6 +102,7 @@ class Runtime:
         self.events.emit(f"alarm.{kind}", reason=reason, **a.event_fields())
 
     def _ok(self, iface: str) -> None:
+        self.failures.pop(iface, None)
         self.m.interface_up.labels(self.settings.source.id, iface).set(1)
         self.m.interface_last_success.labels(self.settings.source.id, iface).set(time.time())
 
@@ -112,6 +115,7 @@ class Runtime:
             if e.response.status_code in (401, 403):
                 self.m.auth_failures.labels(src, iface).inc()
         self.m.collection_failures.labels(src, iface, reason).inc()
+        self.failures[iface] = classify(e)           # shown in /capabilities until the next success
         self.events.emit("collection.failed", level="warning", source=src, interface=iface, reason=reason,
                          detail=str(e)[:300])
 

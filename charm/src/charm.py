@@ -432,8 +432,12 @@ class SmoObservabilityCharm(ops.CharmBase):
         ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
         bad = sorted(k for k, v in ifs.items()
                      if v.get("status") in ("unauthorized", "unreachable", "tls_error", "error", "invalid"))
-        if any(v.get("status") == "tls_error" for v in ifs.values()) and not self._trusted_pem():
-            event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
+        if any(v.get("status") == "tls_error" for v in ifs.values()):
+            if self._trusted_pem():
+                event.add_status(ops.ActiveStatus("certificate changed or no longer trusted: compare the fingerprint, "
+                                                  "then run the trust-producer-certificate action"))
+            else:
+                event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
         if bad:
             event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
         event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))

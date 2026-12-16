@@ -44,6 +44,9 @@ First version.
 - Logs reach Loki when COS serves HTTPS with a private CA: new optional relation `receive-ca-cert`
   (certificate_transfer) gives the connector the CA; `install-lab.sh` offers COS's CA and relates it. Before, the
   lab's HTTPS step for Grafana left the alarm log and other Loki panels empty.
+- When the management system's certificate changes, the status says so at once ("certificate changed or no longer
+  trusted"); the connector reports an interface as failing from its latest collection, not only from the last
+  discovery.
 - Charm status for an empty token now says so ("no `token` value (missing or empty)").
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
 - Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily

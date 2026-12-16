@@ -264,3 +264,34 @@ def test_empty_token_is_reported_as_missing_or_empty(tmp_path):
                        config={"mns-root": "https://smo:8770/3GPPManagement", "credentials-secret": s.id})
     out = ctx().run(ctx().on.config_changed(), st)
     assert out.unit_status == ops.BlockedStatus("credentials-secret has no `token` value (missing or empty)")
+
+
+def _running(tmp_path):
+    layer = ops.pebble.Layer({"services": {"smo-observability": {"override": "replace", "command": "x", "startup": "enabled"}}})
+    return testing.Container("connector", can_connect=True, layers={"base": layer},
+                             service_statuses={"smo-observability": ops.pebble.ServiceStatus.ACTIVE},
+                             mounts={"etc": testing.Mount(location="/etc/smo-observability", source=tmp_path)},
+                             execs={testing.Exec(["smo-observability", "--version"], stdout="0.1.0\n")})
+
+
+def _status_with_tls_error(tmp_path, monkeypatch, pinned: bool):
+    import charm as charm_mod
+    caps = {"leader": True, "interfaces": {"3gpp-fault-mns": {"status": "tls_error"},
+                                           "tmf639-resource-inventory": {"status": "supported"}}}
+    monkeypatch.setattr(charm_mod.SmoObservabilityCharm, "_capabilities", lambda self: caps)
+    s = secret()
+    peer = testing.PeerRelation("smo-peers", local_app_data={"producer-certificate": json.dumps(
+        {"url": "https://smo:8770", "sha256": "AA", "pem": CA1})} if pinned else {})
+    st = testing.State(leader=True, containers={_running(tmp_path)}, secrets={s}, relations={peer},
+                       config={"mns-root": "https://smo:8770/3GPPManagement", "credentials-secret": s.id})
+    return ctx().run(ctx().on.update_status(), st).unit_status
+
+
+def test_tls_error_with_a_stored_certificate_says_it_changed(tmp_path, monkeypatch):
+    st = _status_with_tls_error(tmp_path, monkeypatch, pinned=True)
+    assert st.name == "active" and st.message.startswith("certificate changed or no longer trusted")
+
+
+def test_tls_error_without_a_stored_certificate_says_not_trusted(tmp_path, monkeypatch):
+    st = _status_with_tls_error(tmp_path, monkeypatch, pinned=False)
+    assert st.message == "certificate not trusted: run the trust-producer-certificate action"

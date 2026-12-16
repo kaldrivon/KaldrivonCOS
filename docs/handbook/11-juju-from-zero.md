@@ -157,6 +157,7 @@ The connector's own messages:
 | blocked, `... must start with https://` | plain HTTP refused | fix the URL |
 | blocked, `fault-subscribe needs ...` / `pm-subscribe` / `pm-streaming` without TLS | notifications need HTTPS | relate a `tls-certificates` provider (chapter 21) |
 | waiting, `connector not answering yet` | the workload is starting | wait a minute |
+| active, `certificate changed or no longer trusted: ...` | MiniSMO presents a different certificate than the stored one | compare the fingerprint, run the action with it (chapter 24) |
 | active, `certificate not trusted: run the trust-producer-certificate action` | TLS to MiniSMO fails, nothing trusted yet | run the action (chapter 21) |
 | active, `degraded: <interfaces>` | some interfaces unreachable or unauthorized | `juju run .../0 check-connectivity` |
 | active, `N interface(s) available` | working | nothing |

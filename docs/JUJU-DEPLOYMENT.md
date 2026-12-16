@@ -153,6 +153,7 @@ connector's own trust store). Example: `juju run kaldrivon-smo-observability-k8s
 | active "N interface(s) available" | leader, collecting |
 | active "degraded: …" | some interfaces unreachable / unauthorized |
 | active "certificate not trusted: …" | TLS fails and no certificate is trusted yet: run `trust-producer-certificate` |
+| active "certificate changed or no longer trusted: …" | the management system now presents a different certificate than the one stored (renewed, or a new address): compare its fingerprint, then `trust-producer-certificate` with it |
 | active "standby" | another unit is leader (`ha-mode=kubernetes-lease`) |
 
 ## Upgrade and rollback

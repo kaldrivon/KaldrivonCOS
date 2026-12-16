@@ -71,8 +71,14 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         return PlainTextResponse("ready" if rt.ready else "starting", 200 if rt.ready else 503)
 
     async def capabilities(_req: Request):
-        return JSONResponse({"source": src, "leader": rt.leader,
-                             "interfaces": {k: c.as_dict() for k, c in rt.capabilities.items()}})
+        out = {}
+        for k, c in rt.capabilities.items():
+            d = c.as_dict()
+            if k in rt.failures and d.get("status") in ("supported", "pending"):
+                # discovery found it, but the latest collection failed: report that until the next success
+                d["status"], d["detail"] = rt.failures[k][0], "latest collection: " + rt.failures[k][1]
+            out[k] = d
+        return JSONResponse({"source": src, "leader": rt.leader, "interfaces": out})
 
     async def fault_notification(req: Request):
         if not hmac.compare_digest(req.path_params["secret"], rt.callback_secret):
