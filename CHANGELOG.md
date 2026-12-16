@@ -35,7 +35,7 @@ First version.
 - PM streaming (TS 28.532 streaming data reporting, consumer side): GPB performance data units over a WebSocket,
   for a PerfMetricJob whose `streamTarget` the operator points at the connector (`streaming.enabled`, charm
   `pm-streaming`, action `show-stream-target`, CLI `stream-target`). `show-collection-statistics` also shows the stream
-  counters; `stream-target` reports a missing stream secret file as an error message.
+  counters, as 0 until the first stream arrives; `stream-target` reports a missing stream secret file as an error message.
 - The `nf` label uses the MeContext DN when an object has no ManagedElement in its DN.
 - Dashboards: geographic map on OpenStreetMap tiles (the default base map needs an API key); hourly and daily
   counts rounded; PM series count no longer coloured as an error; inventory table without Juju topology columns.

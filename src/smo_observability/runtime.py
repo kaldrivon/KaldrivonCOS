@@ -495,6 +495,9 @@ class Runtime:
             if s.pm_files.subscribe:
                 t.append(asyncio.create_task(self._file_subscription_loop(), name="pm-subscription"))
         if s.streaming.enabled:
+            self.m.stream_connections.labels(s.source.id).set(0)      # shown as 0 before the first connection
+            for r in ("info", "data"):
+                self.m.stream_units.labels(s.source.id, r)
             self.events.emit("streaming.ready", source=s.source.id, stream_target_path="/streaming/<secret>"
                              + stream_mns.SERVICE_PATH)
         if self.intent_reader and s.intent.enabled and s.intent.report_dns:

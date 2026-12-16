@@ -211,3 +211,15 @@ def test_missing_stream_secret_file_is_an_error_message(runtime_factory, tmp_pat
         runtime_factory(fault={"callback_base_url": "https://c.test"},
                         streaming={"enabled": True, "path_token_file": str(tmp_path / "nope.secret")},
                         state_dir=str(tmp_path))
+
+
+async def test_stream_counters_show_zero_before_the_first_connection(runtime_factory, tmp_path):
+    from prometheus_client import generate_latest
+    rt = runtime_factory(fault={"callback_base_url": "https://c.test"}, streaming={"enabled": True}, state_dir=str(tmp_path))
+    await rt.start()
+    try:
+        text = generate_latest(rt.registry).decode()
+    finally:
+        await rt.stop()
+    assert 'smo_stream_connections{source="lab"} 0.0' in text
+    assert 'smo_stream_units_total{result="data",source="lab"} 0.0' in text
