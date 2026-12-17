@@ -1,0 +1,30 @@
+# Replace the <PLACEHOLDERS>. Secrets are NOT here: the token and TLS key come from Kubernetes Secrets (30-secrets.example.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smo-observability-config
+  namespace: smo-observability
+data:
+  config.yaml: |
+    source:
+      id: <SOURCE_ID>                                        # e.g. minismo-lab
+      mns_root: https://<SMO_HOST>:<NB_PORT>/3GPPManagement
+      tmf639_base: https://<SMO_HOST>:<NB_PORT>/tmf-api/resourceInventoryManagement/v4
+      token_file: /etc/smo-observability/secrets/token
+      ca_file: /etc/smo-observability/ca/ca.pem
+    fault:
+      poll_interval_s: 60
+      subscribe: false                                       # true needs a READ+subscribe token and TLS below
+      # callback_base_url: https://<NODE_IP>:30443
+    pm_files:
+      interval_s: 300
+      # rewrite_file_hosts: ["<ADDRESS_IN_FILELOCATION>"]
+    server:
+      port: 8080
+      tls_port: 8443
+      # tls_cert_file: /etc/smo-observability/tls/tls.crt
+      # tls_key_file: /etc/smo-observability/tls/tls.key
+    coordination:
+      mode: kubernetes-lease
+      lease_name: smo-observability
+    state_dir: /var/lib/smo-observability

@@ -1,0 +1,113 @@
+# Troubleshooting
+
+Method: (1) is the connector up? (2) can it reach the interface? (3) does the producer have the data? (4) does
+COS receive it? Work along the chain; each step has a metric or command.
+
+Quick commands (Juju): `juju status smo-observability-k8s`, `juju debug-log --include smo-observability-k8s/0`,
+`juju run smo-observability-k8s/0 check-connectivity`, `juju run smo-observability-k8s/0 show-collection-statistics`,
+`juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble logs smo-observability -n 50`.
+Plain Kubernetes: `kubectl -n smo-observability logs deploy/smo-observability`, `kubectl … exec … -- smo-observability check --config /etc/smo-observability/config/config.yaml`.
+
+## Critical alarms
+Alert `SmoCriticalAlarmsActive`. This is network state, not a connector problem. Open dashboard 02, filter
+severity CRITICAL, use the Loki panel for the alarm details, then handle the alarm in the SMO (the connector does
+not acknowledge or clear).
+
+## Alarm storm
+`SmoAlarmStorm`: many `alarm.new` events in 10 minutes. Dashboard 03 shows which NFs; Loki:
+`sum by (nf) (count_over_time({juju_application="smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
+Threshold is an example; tune it.
+
+## NF disabled
+`SmoNetworkFunctionDisabled`: TMF639 / ProvMnS operational state is disabled. Check the NF in the SMO.
+
+## Intent
+`SmoIntentNotFulfilled`: read the IntentReport in the SMO; dashboard 15 shows which target failed.
+
+## Missing PM
+`SmoPerformanceDataMissing`, or dashboard 04 empty.
+- `smo_pm_files_total{result=…}`: `skipped_foreign_host` → fileLocation names another host (set
+  `rewrite_file_hosts` / `allowed_file_hosts`); `invalid` → not a TS 32.435 file (Loki `pm.file_invalid`).
+- No files listed: the producer has no files in the lookback window. Some management systems write files only
+  after an export has been requested.
+- `smo_pm_values_unavailable` grows: the producer sends empty results; they are not shown as zero on purpose.
+
+## PRB
+`SmoHighPrbUtilisation` only fires for producers that use TS 28.552 names and percentages. Check the unit.
+
+## Interface unavailable
+`SmoInterfaceUnavailable` / `smo_interface_up == 0`. Loki `collection.failed` gives the reason:
+`ConnectError` (network, DNS, firewall, SMO down), `ConnectTimeout`, `http_5xx` (producer error),
+`tls_error` (see Certificates). An outbound proxy set through `HTTPS_PROXY` is used by the connector; add the SMO's
+addresses to `NO_PROXY` when it must be reached directly. From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
+
+## Authentication
+`SmoAuthenticationFailing`: HTTP 401/403. Token revoked or wrong scope. Rotate: `juju update-secret
+smo-credentials token=<new>` (the charm reacts to `secret-changed` and restarts the service).
+
+## Stale data
+`SmoAlarmDataStale`: no successful alarm-list read for 15 min. Usually follows an interface problem; also check
+`smo_leader` (a standby does not collect).
+
+## Subscription
+`SmoSubscriptionMissing`: only when `fault-subscribe=true` (or `pm-subscribe=true` for file announcements). Loki
+`subscription.refused` with `http_status` 401 or 403 → the token may read but not subscribe (MiniSMO: give it
+SUBSCRIBE rights); the connector tries again every 15 minutes, and a token update restarts it at once.
+`subscription.failed` → another reason, in `reason` and `detail`. Polling continues meanwhile and the interface stays
+up.
+Notifications not arriving although subscribed: check in the SMO whether deliveries fail (certificate of the
+callback not trusted, wrong `callback-base-url`, firewall to the NodePort).
+
+## Notifications
+`SmoNotificationsRejected`: `late` = the notification arrived after a list read had already applied it (normal when the producer delays
+notifications); `duplicate` = the same notification again; `rejected` = wrong secret in the callback path (an old subscription from a previous
+process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / not a known notification type.
+
+## Leader
+`SmoNoLeader`: no replica holds the Lease. Check RBAC (`leases` get/create/update in the namespace), and that
+`--trust` was given under Juju for `ha-mode=kubernetes-lease`. `kubectl -n <ns> get lease <name> -o yaml`.
+
+## Certificates
+Discovery status `tls_error`: the producer's certificate is not signed by `ca_file`, or the host in the URL is not in
+its SANs. After a producer changes its certificate (for example MiniSMO 0.7.1 → 0.7.2) the connector must be given
+the new one: under Juju run `juju run smo-observability-k8s/leader trust-producer-certificate`, compare
+the fingerprint with the producer's, and run it again with `fingerprint=<value>`; standalone, use
+`smo-observability fetch-certificate --url <https address>` and save its `pem` as `ca_file`. `SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
+host in `mns_root` must be in its SANs. Check with
+`openssl s_client -connect <host>:<port> -CAfile <ca> -verify_hostname <host> </dev/null | grep Verify`.
+
+## Slow collection
+`SmoCollectionSlow`: producer slow or large lists. Raise `fault.poll_interval_s`, lower `max_concurrency`, check
+the producer's load.
+
+## Cardinality
+`SmoPmSeriesLimitReached`: set `measurement-allowlist`, turn `pm-per-object` off, or raise `max-pm-series` after
+checking Prometheus capacity.
+
+## Juju blocked messages
+| Message | Fix |
+|---|---|
+| `set smo-url (the management system's https address)` | `juju config <app> smo-url=https://<host>:<port>` |
+| active "certificate not trusted: run the trust-producer-certificate action" | `juju run <app>/leader trust-producer-certificate`, compare the fingerprint, run again with `fingerprint=<value>` |
+| active "certificate changed or no longer trusted: …" | the management system presents a new certificate (renewed, or issued again for a new address). Check with the management system's administrator that the change is expected, compare fingerprints, then `trust-producer-certificate fingerprint=...`. Until then nothing is collected from it |
+| `… must start with https://` | plain HTTP is refused |
+| `set credentials-secret …` / `not found or not granted` | `juju add-secret`, `juju grant-secret`, `juju config credentials-secret=<uri>` |
+| `credentials-secret has no `token` value (missing or empty)` | the secret's `token` is empty or absent, for example a paste that did not land; update it again (check the file is not empty first). The running connector keeps the previous token meanwhile |
+| `fault-subscribe needs TLS …` | integrate with a `tls-certificates` provider |
+| `waiting for the connector container` | image pulling or Pebble not up: `kubectl describe pod` |
+
+## Log panels empty (alarm log, most frequent problems)
+The Prometheus panels have data but every Loki panel says "No data": the connector's log lines do not reach Loki.
+Look at Pebble's own messages in the container log:
+
+```bash
+sudo k8s kubectl -n smo logs smo-observability-k8s-0 -c connector --tail=3000 | grep -i -E 'loki|log target' | tail -5
+```
+
+- `Cannot flush logs to target ... x509: certificate signed by unknown authority`: COS serves Loki over HTTPS with a
+  private CA. Relate the connector to that CA (`receive-ca-cert`; see "Integrations" in `charm/README.md`).
+  Logs held back while it failed are not resent: Pebble keeps only a small buffer.
+- No such lines and nothing in Grafana Explore for `{juju_application="smo-observability-k8s"}`: check the
+  `logging` relation (`juju status --relations`).
+- Lines in Explore but the panels stay empty: check the dashboard's Loki data source selector at the top.
+

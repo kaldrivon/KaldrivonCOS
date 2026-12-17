@@ -1,0 +1,45 @@
+# Releases an existing Charmhub revision to another channel, without building or uploading anything.
+# Needs the repository secret CHARMHUB_TOKEN, like release.yaml.
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Charm revision to release
+        required: true
+      resource-revision:
+        description: connector-image resource revision that goes with it
+        required: true
+      channel:
+        description: Charmhub channel
+        required: true
+        default: latest/beta
+        type: choice
+        options: [latest/edge, latest/beta, latest/candidate, latest/stable]
+
+permissions:
+  contents: read
+
+env:
+  CHARM: smo-observability-k8s
+  RESOURCE: connector-image
+
+jobs:
+  promote:
+    # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
+    if: github.repository == 'kaldrivon/smo-observability-k8s-operator'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install charmcraft
+        run: sudo snap install charmcraft --classic
+      - name: Release
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+          REV: ${{ inputs.revision }}
+          RES: ${{ inputs.resource-revision }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          case "$REV$RES" in *[!0-9]*|"") echo "revisions must be numbers"; exit 1;; esac
+          charmcraft release "$CHARM" --revision="$REV" --channel="$CHANNEL" --resource="$RESOURCE:$RES"
+          charmcraft status "$CHARM"

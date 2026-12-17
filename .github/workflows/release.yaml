@@ -1,0 +1,150 @@
+# Build the rock and the charm, upload both to Charmhub, release to latest/edge.
+# Runs when you push a version tag (v0.1.0, v0.1.1, ...), when you start it by hand (Actions > release > Run
+# workflow), and - only if the repository variable AUTO_RELEASE_EDGE is "true" - automatically after the integration
+# workflow succeeded on main (each release names the commit it was built from). Without that variable, nothing is
+# released automatically.
+# Needs the repository secret CHARMHUB_TOKEN (charmcraft login --export ... --ttl 31536000).
+# Promotion to stable is manual:  charmcraft release smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_run:
+    workflows: [integration]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Charmhub channel to release to
+        default: latest/edge
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  CHARM: smo-observability-k8s
+  RESOURCE: connector-image
+jobs:
+  release:
+    # only in the public repository (the private source repository has no Actions minutes to spare); automatic runs
+    # only after a successful integration run on main, and only when enabled
+    if: >-
+      github.repository == 'kaldrivon/smo-observability-k8s-operator' && (
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE_EDGE == 'true'))
+    runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # for an automatic run, exactly the commit the integration tests passed on
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false        # nothing stored on GitHub (storage quota)
+
+      - name: Version matches the tag
+        run: |
+          V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          R=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' containers/rockcraft.yaml)
+          echo "pyproject $V, rock $R, ref ${GITHUB_REF_NAME}"
+          [ "$V" = "$R" ] || { echo "pyproject and rockcraft versions differ"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then [ "${GITHUB_REF_NAME}" = "v$V" ] || { echo "tag is not v$V"; exit 1; }; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: |
+          python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
+          pip install -q --require-hashes -r requirements.lock
+          pip install -q --no-deps -e .
+          pip install -q pytest pytest-asyncio
+          python3 -m pytest -q
+          python3 charm/sync_assets.py --check
+          (cd charm && uv run --frozen --only-group ci tox -e lint,unit)
+
+      - name: Install rockcraft and charmcraft
+        run: |
+          sudo snap install rockcraft --classic
+          sudo snap install charmcraft --classic
+
+      - name: Pack the rock
+        run: |
+          cd containers
+          sudo rockcraft pack --destructive-mode
+          ls -l ./*.rock
+
+      - name: Pack the charm
+        run: |
+          cd charm
+          test -x src/charm.py || { echo "src/charm.py must be executable (git update-index --chmod=+x)"; exit 1; }
+          sudo charmcraft pack --destructive-mode
+          ls -l ./*.charm
+
+      - name: Upload the charm
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+        run: |
+          cd charm                    # charmcraft wants its project directory as cwd, even for store commands
+          # newest revision before this upload (none yet for a new name)
+          latest() { charmcraft revisions "$CHARM" --format=json 2>/dev/null | python3 -c '
+          import json, sys
+          try:
+              revs = json.load(sys.stdin)
+          except ValueError:
+              revs = []
+          ok = [r for r in revs if r.get("status") == "approved"]
+          print(max([r["revision"] for r in ok], default=0))'; }
+          BEFORE=$(latest)
+          if OUT=$(charmcraft upload "${CHARM}"_*.charm --format=json); then
+            echo "$OUT"
+            REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')
+          else
+            # charmcraft waits only 60 s for Charmhub's review of the upload; it can take longer (first upload of a
+            # new name). The upload itself was accepted: wait for the new approved revision.
+            echo "Charmhub is still reviewing the upload; waiting up to 40 minutes for the revision"
+            REV=$BEFORE
+            for _ in $(seq 1 80); do
+              sleep 30
+              REV=$(latest)
+              [ "$REV" -gt "$BEFORE" ] && break
+            done
+            [ "$REV" -gt "$BEFORE" ] || { echo "no new approved revision after 40 minutes"; charmcraft revisions "$CHARM"; exit 1; }
+          fi
+          echo "charm revision $REV"
+          echo "CHARM_REV=$REV" >> "$GITHUB_ENV"
+
+      - name: Upload the image as the charm's resource
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+        run: |
+          ROCK=$(ls "$PWD"/containers/*.rock)
+          sudo rockcraft.skopeo --insecure-policy copy "oci-archive:${ROCK}" "docker-daemon:smo-observability:${VERSION}"
+          ID=$(docker image inspect --format '{{.Id}}' "smo-observability:${VERSION}")
+          echo "image $ID"
+          OUT=$(cd charm && charmcraft upload-resource "$CHARM" "$RESOURCE" --image="$ID" --format=json)
+          echo "$OUT"
+          echo "RES_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
+
+      - name: Release
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+          CHANNEL: ${{ github.event.inputs.channel || 'latest/edge' }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          cd charm
+          charmcraft release "$CHARM" --revision="$CHARM_REV" --channel="$CHANNEL" --resource="$RESOURCE:$RES_REV"
+          charmcraft status "$CHARM"
+          {
+            echo "### Released ${CHARM} ${VERSION}"
+            echo "- charm revision: ${CHARM_REV}"
+            echo "- ${RESOURCE} revision: ${RES_REV}"
+            echo "- channel: ${CHANNEL}"
+            echo "- commit: ${COMMIT}"
+            echo
+            echo "Deploy: \`juju deploy ${CHARM} --channel=${CHANNEL} --trust\`"
+          } >> "$GITHUB_STEP_SUMMARY"

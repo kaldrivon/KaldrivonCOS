@@ -1,0 +1,204 @@
+"""Prometheus metrics: connector self-monitoring instruments plus a collector that renders current state.
+
+Label policy (cardinality): `source`, `severity`, `interface`, `nf` (ManagedElement DN, bounded by the number of
+NFs), `measurement`, `object` (measured object relative to its NF, only with pm_per_object), `nf_type`. Never as
+labels: alarm identifiers, notification identifiers, timestamps, free text, full object DNs of alarms.
+"""
+from __future__ import annotations
+
+import time
+from typing import TYPE_CHECKING, Iterable
+
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info, disable_created_metrics
+from prometheus_client.core import GaugeMetricFamily
+from prometheus_client.registry import Collector
+
+from .. import __version__
+from ..models.alarm import SEVERITIES
+
+if TYPE_CHECKING:
+    from ..runtime import Runtime
+
+disable_created_metrics()          # no *_created series: they double the series count and are not used
+
+ACTIVE_SEVERITIES = [s for s in SEVERITIES if s != "CLEARED"]
+TTC_BUCKETS = (60, 300, 900, 1800, 3600, 4 * 3600, 12 * 3600, 86400, 3 * 86400, 7 * 86400)
+
+
+class Instruments:
+    def __init__(self, registry: CollectorRegistry):
+        r = registry
+        self.info = Info("smo_connector", "Connector build information", registry=r)
+        self.info.info({"version": __version__})
+        self.interface_up = Gauge("smo_interface_up", "1 when the last request to this standardized interface "
+                                  "succeeded, 0 when it failed. Describes reachability from the connector only.",
+                                  ["source", "interface"], registry=r)
+        self.interface_last_success = Gauge("smo_interface_last_success_timestamp_seconds",
+                                            "Unix time of the last successful collection", ["source", "interface"],
+                                            registry=r)
+        self.interface_supported = Gauge("smo_interface_supported", "Capability discovery result: 1 supported, "
+                                         "0 not offered or not reachable", ["source", "interface"], registry=r)
+        self.collection_duration = Histogram("smo_collection_duration_seconds", "Duration of one collection cycle",
+                                             ["source", "interface"], registry=r,
+                                             buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60))
+        self.collection_failures = Counter("smo_collection_failures_total", "Failed collection cycles",
+                                           ["source", "interface", "reason"], registry=r)
+        self.retries = Counter("smo_collection_retries_total", "Retries after a failed request",
+                               ["source", "interface"], registry=r)
+        self.auth_failures = Counter("smo_authentication_failures_total", "HTTP 401/403 answers from the producer",
+                                     ["source", "interface"], registry=r)
+        self.notifications = Counter("smo_notifications_received_total", "Notifications received, by result "
+                                     "(accepted, duplicate, out_of_order, invalid, rejected)",
+                                     ["source", "interface", "result"], registry=r)
+        self.subscription_active = Gauge("smo_subscription_active", "1 while the connector's own subscription exists",
+                                         ["source", "interface"], registry=r)
+        self.alarm_events = Counter("smo_alarm_events_total", "Alarm lifecycle events seen by the connector",
+                                    ["source", "event", "reason"], registry=r)
+        self.time_to_clear = Histogram("smo_alarm_time_to_clear_seconds", "Raised-to-cleared time of alarms whose "
+                                       "raise and clear times the producer gave", ["source"], registry=r,
+                                       buckets=TTC_BUCKETS)
+        self.time_to_ack = Histogram("smo_alarm_time_to_acknowledge_seconds", "Raised-to-acknowledged time",
+                                     ["source"], registry=r, buckets=TTC_BUCKETS)
+        self.reconcile_changes = Counter("smo_alarm_reconcile_corrections_total", "Differences found by full-list "
+                                         "reconciliation (missed notifications or polling-only mode)",
+                                         ["source", "kind"], registry=r)
+        self.pm_files = Counter("smo_pm_files_total", "PM files handled, by result", ["source", "result"], registry=r)
+        self.pm_parse_failures = Counter("smo_pm_parse_failures_total", "PM documents that could not be parsed",
+                                         ["source", "interface"], registry=r)
+        self.stream_connections = Gauge("smo_stream_connections", "Open TS 28.532 streaming connections from the "
+                                        "producer", ["source"], registry=r)
+        self.stream_units = Counter("smo_stream_units_total", "Performance data stream units received, by result "
+                                    "(info, data, unknown_stream, invalid)", ["source", "result"], registry=r)
+        self.events_emitted = Counter("smo_events_emitted_total", "Structured events written", ["event"], registry=r)
+        self.leader = Gauge("smo_leader", "1 when this replica runs collection and subscriptions", registry=r)
+        self.cert_expiry = Gauge("smo_certificate_expiry_timestamp_seconds", "notAfter of certificates the "
+                                 "connector uses", ["certificate"], registry=r)
+
+
+class StateCollector(Collector):
+    """Renders the current state at scrape time (no per-scrape network I/O)."""
+
+    def __init__(self, rt: "Runtime"):
+        self.rt = rt
+
+    def collect(self) -> Iterable:
+        rt = self.rt
+        src = rt.settings.source.id
+        now = time.time()
+        up = GaugeMetricFamily("smo_connector_uptime_seconds", "Seconds since the connector started", labels=[])
+        up.add_metric([], now - rt.started)
+        yield up
+        if not rt.leader:
+            return            # a standby exports no network state: no duplicate series during failover
+
+        # ---- alarms
+        active = GaugeMetricFamily("smo_alarms_active", "Active alarms held by the connector", labels=["source", "severity"])
+        unack = GaugeMetricFamily("smo_alarms_unacknowledged", "Active unacknowledged alarms", labels=["source", "severity"])
+        oldest = GaugeMetricFamily("smo_alarm_oldest_active_raised_timestamp_seconds",
+                                   "Raise time of the oldest active alarm", labels=["source", "severity"])
+        by_nf = GaugeMetricFamily("smo_alarms_active_by_nf", "Active alarms per managed element",
+                                  labels=["source", "nf", "severity"])
+        sync = GaugeMetricFamily("smo_alarm_last_reconcile_timestamp_seconds", "Last successful full alarm-list sync",
+                                 labels=["source"])
+        for store in rt.alarm_stores():
+            counts = {s: 0 for s in ACTIVE_SEVERITIES}
+            un = {s: 0 for s in ACTIVE_SEVERITIES}
+            old: dict[str, float] = {}
+            nfc: dict[tuple[str, str], int] = {}
+            for a in store.active.values():
+                counts[a.severity] = counts.get(a.severity, 0) + 1
+                if a.ack_state != "ACKNOWLEDGED":
+                    un[a.severity] = un.get(a.severity, 0) + 1
+                if a.raised:
+                    t = a.raised.timestamp()
+                    old[a.severity] = min(old.get(a.severity, t), t)
+                nfc[(a.nf, a.severity)] = nfc.get((a.nf, a.severity), 0) + 1
+            for s in ACTIVE_SEVERITIES:
+                active.add_metric([store.source, s], counts.get(s, 0))
+                unack.add_metric([store.source, s], un.get(s, 0))
+                if s in old:
+                    oldest.add_metric([store.source, s], old[s])
+            if rt.settings.fault.nf_label:
+                for (nf, s), n in nfc.items():
+                    by_nf.add_metric([store.source, nf, s], n)
+            if store.last_sync:
+                sync.add_metric([store.source], store.last_sync.timestamp())
+        yield from (active, unack, oldest, by_nf, sync)
+
+        reported = GaugeMetricFamily("smo_alarm_count_reported", "Alarm counts as the producer reports them "
+                                     "(FaultMnS alarmCount), for cross-checking", labels=["source", "severity"])
+        for s, n in (rt.alarm_count_reported or {}).items():
+            reported.add_metric([src, s], n)
+        yield reported
+
+        # ---- performance
+        pm = GaugeMetricFamily("smo_pm_measurement", "Value of a standardized measurement for its last granularity "
+                               "period (TS 32.435 / VES); counters are per-period values, not cumulative",
+                               labels=["source", "nf", "measurement", "object", "granularity_seconds"])
+        for (nf, meas, obj, gran), p in rt.pm.points.items():
+            pm.add_metric([src, nf, meas, obj, str(gran)], p.value)
+        yield pm
+        pend = GaugeMetricFamily("smo_pm_period_end_timestamp_seconds", "End of the newest granularity period "
+                                 "received per managed element", labels=["source", "nf"])
+        for nf, t in rt.pm.last_end.items():
+            pend.add_metric([src, nf], t.timestamp())
+        yield pend
+        sus = GaugeMetricFamily("smo_pm_suspect_values", "Values flagged suspect by the producer (cumulative since "
+                                "start)", labels=["source", "nf"])
+        for nf, n in rt.pm.suspect.items():
+            sus.add_metric([src, nf], n)
+        yield sus
+        series = GaugeMetricFamily("smo_pm_series", "PM series currently exported", labels=["source"])
+        series.add_metric([src], len(rt.pm.points))
+        yield series
+        dropped = GaugeMetricFamily("smo_pm_series_dropped", "Samples refused because max_pm_series was reached "
+                                    "(cumulative)", labels=["source"])
+        dropped.add_metric([src], rt.pm.dropped_series)
+        yield dropped
+        unav = GaugeMetricFamily("smo_pm_values_unavailable", "Measurement results the producer left empty "
+                                 "(cumulative; not exported as zero)", labels=["source"])
+        unav.add_metric([src], rt.pm.unavailable)
+        yield unav
+
+        # ---- inventory
+        info = GaugeMetricFamily("smo_managed_element_info", "Managed elements known from standardized inventory",
+                                 labels=["source", "nf", "name", "nf_type", "vendor", "sw_version", "site"])
+        ops = GaugeMetricFamily("smo_managed_element_operational_state", "1 enabled, 0 disabled (absent: unknown)",
+                                labels=["source", "nf"])
+        for e in rt.inventory.elements.values():
+            info.add_metric([src, e.dn, e.name, e.nf_type, e.vendor, e.sw_version, e.site], 1)
+            st = (e.operational_state or "").lower()
+            if st in ("enable", "enabled"):
+                ops.add_metric([src, e.dn], 1)
+            elif st in ("disable", "disabled"):
+                ops.add_metric([src, e.dn], 0)
+        loc = GaugeMetricFamily("smo_managed_element_location", "WGS 84 position of a managed element from standardized "
+                                "inventory (TMF639 place / TMF675 GeographicLocation); value 1", labels=["source", "nf", "name",
+                                                                                                          "latitude", "longitude"])
+        for e in rt.inventory.elements.values():
+            if e.latitude is not None and e.longitude is not None:
+                loc.add_metric([src, e.dn, e.name, f"{e.latitude:.6f}", f"{e.longitude:.6f}"], 1)
+        yield info
+        yield ops
+        yield loc
+        if rt.inventory.last_sync:
+            inv = GaugeMetricFamily("smo_inventory_last_sync_timestamp_seconds", "Last inventory sync", labels=["source"])
+            inv.add_metric([src], rt.inventory.last_sync)
+            yield inv
+
+        # ---- intents
+        fi = GaugeMetricFamily("smo_intent_fulfilled", "1 FULFILLED, 0 NOT_FULFILLED (absent: no report)",
+                               labels=["source", "intent"])
+        ti = GaugeMetricFamily("smo_intent_target_fulfilled", "1 FULFILLED, 0 NOT_FULFILLED",
+                               labels=["source", "intent", "expectation", "target"])
+        tv = GaugeMetricFamily("smo_intent_target_achieved_value", "targetAchievedValue as reported",
+                               labels=["source", "intent", "expectation", "target"])
+        for st in rt.intents.values():
+            if st.status in ("FULFILLED", "NOT_FULFILLED"):
+                fi.add_metric([src, st.intent], 1 if st.status == "FULFILLED" else 0)
+            for t in st.targets:
+                if t.status in ("FULFILLED", "NOT_FULFILLED"):
+                    ti.add_metric([src, st.intent, t.expectation, t.target], 1 if t.status == "FULFILLED" else 0)
+                if t.achieved is not None:
+                    tv.add_metric([src, st.intent, t.expectation, t.target], t.achieved)
+        yield from (fi, ti, tv)

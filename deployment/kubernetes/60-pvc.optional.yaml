@@ -1,0 +1,11 @@
+# Optional durable state (the connector's own subscription record) across pod replacement.
+# With Ceph: storageClassName of your Ceph RBD class (e.g. ceph-xfs / ceph-ext4 from the ceph-csi charm).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: smo-observability-state
+  namespace: smo-observability
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 64Mi}}
+  # storageClassName: <STORAGE_CLASS>

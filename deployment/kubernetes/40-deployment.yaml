@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smo-observability
+  namespace: smo-observability
+  labels: {app.kubernetes.io/name: smo-observability, app.kubernetes.io/version: "0.1.0"}
+spec:
+  replicas: 2                        # active-standby through the Lease; 1 is fine for a lab
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 1, maxSurge: 1}}
+  selector:
+    matchLabels: {app.kubernetes.io/name: smo-observability}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: smo-observability}
+      annotations:
+        prometheus.io/scrape: "true"   # for non-Juju Prometheus; under Juju use the charm instead
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: smo-observability
+      terminationGracePeriodSeconds: 30        # deletes its own subscription and releases the lease on SIGTERM
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 584792
+        runAsGroup: 584792
+        fsGroup: 584792
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: {matchLabels: {app.kubernetes.io/name: smo-observability}}
+      containers:
+        - name: connector
+          image: <REGISTRY>/smo-observability:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["run", "--config", "/etc/smo-observability/config/config.yaml"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports:
+            - {name: metrics, containerPort: 8080}
+            - {name: callbacks, containerPort: 8443}
+          startupProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/smo-observability/config, readOnly: true}
+            - {name: token, mountPath: /etc/smo-observability/secrets, readOnly: true}
+            - {name: ca, mountPath: /etc/smo-observability/ca, readOnly: true}
+            - {name: state, mountPath: /var/lib/smo-observability}
+            - {name: tmp, mountPath: /tmp}
+            # - {name: tls, mountPath: /etc/smo-observability/tls, readOnly: true}
+      volumes:
+        - {name: config, configMap: {name: smo-observability-config}}
+        - {name: token, secret: {secretName: smo-observability-token, defaultMode: 0400}}
+        - {name: ca, secret: {secretName: smo-observability-ca, defaultMode: 0444}}
+        - {name: state, emptyDir: {}}          # survives container restarts; use a PVC (60-pvc.optional.yaml) to survive pod replacement
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 16Mi}}
+        # - {name: tls, secret: {secretName: smo-observability-tls, defaultMode: 0400}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: smo-observability
+  namespace: smo-observability
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: smo-observability}

@@ -1,0 +1,805 @@
+#!/usr/bin/env python3
+"""Juju Kubernetes charm for the Kaldrivon SMO Observability Connector.
+
+The charm runs in its own container (the "charm container"); the connector runs in the `connector` workload
+container under Pebble. The charm's whole job is reconciliation: every event (config changed, relation changed,
+secret changed, Pebble ready, upgrade) leads to the same `_reconcile()`, which renders the connector's
+configuration, pushes files into the workload container, updates the Pebble layer and sets the unit status.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import socket
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import ops
+import yaml
+from charms.grafana_k8s.v0.grafana_dashboard import GrafanaDashboardProvider
+from charms.loki_k8s.v1.loki_push_api import LogForwarder
+from charms.prometheus_k8s.v0.prometheus_scrape import MetricsEndpointProvider
+from charms.tls_certificates_interface.v4.tls_certificates import (
+    CertificateRequestAttributes,
+    Mode,
+    TLSCertificatesRequiresV4,
+)
+
+logger = logging.getLogger(__name__)
+
+CONTAINER = "connector"
+SERVICE = "smo-observability"
+CONF_DIR = "/etc/smo-observability"
+CONF = f"{CONF_DIR}/config.yaml"
+SECRETS = f"{CONF_DIR}/secrets"
+STATE_DIR = "/var/lib/smo-observability"
+HTTP_PORT = 8080
+TLS_PORT = 8443
+WORKLOAD_UID = 584792  # the rock's non-root `_daemon_` user (containers/rockcraft.yaml)
+DASHBOARD_21 = "src/grafana_dashboards_optional/21-cross-domain-service-assurance.json"
+PEER = "smo-peers"
+STREAM_KEY = "stream-target-secret"  # peer application data: random path segment of the stream target
+RECEIVE_CA = "receive-ca-cert"
+# Pebble's Loki client uses Go's default TLS settings: it trusts the container's system store, and Go reads every
+# file in /etc/ssl/certs once per process. The CA must therefore be in place before the first push.
+RECEIVE_CA_PATH = "/etc/ssl/certs/kaldrivon-receive-ca.pem"
+# Failures of a command run in the workload container through Pebble (the container may be restarting).
+PEBBLE_ERRORS = (
+    ops.pebble.ExecError,
+    ops.pebble.ChangeError,
+    ops.pebble.APIError,
+    ops.pebble.ConnectionError,
+    ops.pebble.TimeoutError,
+    ConnectionError,
+    TimeoutError,
+)
+# Addresses inside the cluster are never sent through a proxy (Kubernetes API for the lease, COS, localhost).
+CLUSTER_NO_PROXY = ("localhost", "127.0.0.1", "::1", ".svc", ".cluster.local")
+PIN_KEY = "producer-certificate"  # peer application data: {"url", "sha256", "pem"} (a public certificate)
+
+
+def _split(v: object, sep: str) -> list[str]:
+    return [x.strip() for x in str(v or "").split(sep) if x.strip()]
+
+
+class SmoObservabilityCharm(ops.CharmBase):
+    def __init__(self, framework: ops.Framework):
+        super().__init__(framework)
+        self.container = self.unit.get_container(CONTAINER)
+        self.framework.observe(self.on.collect_unit_status, self._on_collect_status)
+
+        self.metrics = MetricsEndpointProvider(
+            self,
+            jobs=[{"static_configs": [{"targets": [f"*:{HTTP_PORT}"]}], "metrics_path": "/metrics"}],
+            refresh_event=[self.on.connector_pebble_ready, self.on.update_status],
+        )
+        self.dashboards = GrafanaDashboardProvider(self)
+        # observed before LogForwarder is created, so on pebble-ready the CA is written before log targets exist
+        for ev in (
+            self.on.connector_pebble_ready,
+            self.on.upgrade_charm,
+            self.on[RECEIVE_CA].relation_changed,
+            self.on[RECEIVE_CA].relation_broken,
+        ):
+            self.framework.observe(ev, self._sync_receive_ca)
+        self.log_forwarder = LogForwarder(self)
+        self.tls = TLSCertificatesRequiresV4(self, "certificates", [self._cert_request()], mode=Mode.UNIT)
+
+        for ev in (
+            self.on.connector_pebble_ready,
+            self.on.config_changed,
+            self.on.upgrade_charm,
+            self.on.secret_changed,
+            self.on.leader_elected,
+            self.on.update_status,
+            self.on.smo_peers_relation_changed,
+            self.on.certificates_relation_broken,
+            self.tls.on.certificate_available,
+        ):
+            self.framework.observe(ev, self._reconcile)
+        self.framework.observe(self.on.stop, self._on_stop)
+        for name in (
+            "check_connectivity",
+            "discover_capabilities",
+            "show_enabled_interfaces",
+            "validate_config",
+            "show_collection_statistics",
+            "show_subscription_status",
+            "reconcile_alarms",
+            "show_standards_coverage",
+            "diagnostic_report",
+            "trust_producer_certificate",
+            "forget_producer_certificate",
+            "show_stream_target",
+        ):
+            self.framework.observe(getattr(self.on, f"{name}_action"), getattr(self, f"_act_{name}"))
+
+    # ------------------------------------------------------------------ helpers
+    def _cert_request(self) -> CertificateRequestAttributes:
+        """The notification server's certificate names the in-cluster service names and the host of
+        callback-base-url, because that is the address the management system connects to and checks."""
+        import ipaddress
+
+        fqdn = socket.getfqdn()
+        app = f"{self.app.name}.{self.model.name}.svc.cluster.local"
+        dns, ips = {fqdn, app}, set()
+        cb = str(self.config.get("callback-base-url") or "")
+        host = urlsplit(cb).hostname if cb.startswith("https://") else None
+        if host:
+            try:
+                ips.add(str(ipaddress.ip_address(host)))
+            except ValueError:
+                dns.add(host)
+        return CertificateRequestAttributes(
+            common_name=self.app.name, sans_dns=frozenset(dns), sans_ip=frozenset(ips) or None
+        )
+
+    def _problems(self) -> list[str]:
+        c = self.config
+        out = []
+        for k in ("smo-url", "mns-root", "tmf639-base", "tmf642-base", "callback-base-url", "oauth2-token-url"):
+            v = str(c.get(k) or "")
+            if v and not v.startswith("https://"):
+                out.append(f"{k} must start with https://")
+        url = c.get("smo-url")
+        if not url and not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
+            out.append("set smo-url (the management system's https address)")
+        if c.get("fault-interface") not in ("auto", "3gpp-fault-mns", "tmf642-alarm-management"):
+            out.append("fault-interface is auto, 3gpp-fault-mns or tmf642-alarm-management")
+        elif c.get("fault-interface") == "tmf642-alarm-management" and not (c.get("tmf642-base") or url):
+            out.append("fault-interface tmf642-alarm-management needs smo-url or tmf642-base")
+        elif c.get("fault-interface") == "3gpp-fault-mns" and not (c.get("mns-root") or url):
+            out.append("fault-interface 3gpp-fault-mns needs smo-url or mns-root")
+        if c.get("oauth2-token-url") and not c.get("oauth2-client-id"):
+            out.append("oauth2-token-url needs oauth2-client-id")
+        if c.get("oauth2-auth-method") not in ("client_secret_basic", "client_secret_post"):
+            out.append("oauth2-auth-method is client_secret_basic or client_secret_post")
+        if c.get("fault-subscribe") and not c.get("callback-base-url"):
+            out.append("fault-subscribe needs callback-base-url")
+        if c.get("pm-subscribe") and not c.get("callback-base-url"):
+            out.append("pm-subscribe needs callback-base-url")
+        if c.get("pm-streaming") and not c.get("callback-base-url"):
+            out.append("pm-streaming needs callback-base-url")
+        if c.get("ha-mode") not in ("single", "kubernetes-lease"):
+            out.append("ha-mode is single or kubernetes-lease")
+        if str(c.get("log-level")) not in ("DEBUG", "INFO", "WARNING", "ERROR"):
+            out.append("log-level is DEBUG, INFO, WARNING or ERROR")
+        return out
+
+    def _credentials(self) -> tuple[dict | None, str | None]:
+        sid = self.config.get("credentials-secret")
+        if not sid:
+            return None, "set credentials-secret (a Juju secret with key `token`)"
+        try:
+            content = self.model.get_secret(id=str(sid)).get_content(refresh=True)
+        except (ops.SecretNotFoundError, ops.ModelError):
+            return None, "credentials-secret not found or not granted to this application"
+        key = "client-secret" if self.config.get("oauth2-token-url") else "token"
+        if not content.get(key):
+            return None, f"credentials-secret has no `{key}` value (missing or empty)"
+        return content, None
+
+    def _tls(self) -> tuple[str | None, str | None]:
+        if not self.model.get_relation("certificates"):
+            return None, None
+        cert, key = self.tls.get_assigned_certificate(self._cert_request())
+        if not cert or not key:
+            return None, None
+        chain = "\n".join(str(c) for c in ([cert.certificate] + list(cert.chain or [])))
+        return chain, str(key)
+
+    def _pinned(self) -> dict | None:
+        rel = self.model.get_relation(PEER)
+        raw = rel.data[self.app].get(PIN_KEY) if rel else None
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
+
+    def _trusted_pem(self) -> str:
+        """trusted-ca config plus a certificate confirmed with trust-producer-certificate."""
+        parts = [str(self.config.get("trusted-ca") or "").strip()]
+        pin = self._pinned()
+        if pin and pin.get("pem"):
+            parts.append(str(pin["pem"]).strip())
+        return "\n".join(p for p in parts if p)
+
+    def _stream_secret(self) -> str | None:
+        """Random path segment of the stream target, the same on every unit and across restarts (the producer's
+        PerfMetricJob names it). Created once by the leader."""
+        rel = self.model.get_relation(PEER)
+        if rel is None:
+            return None
+        v = rel.data[self.app].get(STREAM_KEY)
+        if not v and self.unit.is_leader():
+            import secrets as _secrets
+
+            v = _secrets.token_urlsafe(32)
+            rel.data[self.app][STREAM_KEY] = v
+        return v or None
+
+    def _act_show_stream_target(self, event: ops.ActionEvent) -> None:
+        """The value for reportingCtrl.streamTarget of a PerfMetricJob that streams PM to this connector."""
+        c = self.config
+        if not c.get("pm-streaming") or not c.get("callback-base-url"):
+            event.fail("set pm-streaming=true and callback-base-url first")
+            return
+        st = self._stream_secret()
+        if not st:
+            event.fail("the stream target is not created yet; wait for the leader unit")
+            return
+        target = str(c["callback-base-url"]).rstrip("/") + f"/streaming/{st}/StreamingDataReportingMnS/v1800"
+        event.set_results(
+            {
+                "stream-target": target,
+                "next-step": "Create a PerfMetricJob on the management system with reportingCtrl "
+                '{"streamTarget": "<stream-target>"} (the connector never creates it). '
+                "Treat the stream target like a password: it is the only credential.",
+            }
+        )
+
+    def _producer_url(self) -> str | None:
+        for k in ("smo-url", "mns-root", "tmf642-base", "tmf639-base"):
+            v = str(self.config.get(k) or "")
+            if v.startswith("https://"):
+                u = urlsplit(v)
+                return f"https://{u.netloc}"
+        return None
+
+    def render(self, has_ves_password: bool, tls: bool) -> dict:
+        """The connector configuration (same schema as the standalone YAML; see docs/CONFIGURATION.md)."""
+        c = self.config
+        source: dict = {
+            "id": str(c["source-id"]),
+            "mns_version": str(c["mns-version"]),
+            "paths": {"fault": str(c["fault-mns-name"])},
+        }
+        if c.get("oauth2-token-url"):
+            source["oauth2"] = {
+                "token_url": str(c["oauth2-token-url"]),
+                "client_id": str(c["oauth2-client-id"]),
+                "client_secret_file": f"{SECRETS}/client-secret",
+                "auth_method": str(c["oauth2-auth-method"]),
+                **({"scope": str(c["oauth2-scope"])} if c.get("oauth2-scope") else {}),
+            }
+        else:
+            source["token_file"] = f"{SECRETS}/token"
+        if c.get("smo-url"):
+            source["url"] = str(c["smo-url"])
+        if c.get("tmf642-base"):
+            source["tmf642_base"] = str(c["tmf642-base"])
+        if c.get("mns-root"):
+            source["mns_root"] = str(c["mns-root"])
+        if c.get("tmf639-base"):
+            source["tmf639_base"] = str(c["tmf639-base"])
+        if self._trusted_pem():
+            source["ca_file"] = f"{CONF_DIR}/trusted-ca.pem"
+        cfg = {
+            "source": source,
+            "fault": {
+                "interface": str(c["fault-interface"]),
+                "poll_interval_s": int(c["fault-poll-interval"]),
+                "subscribe": bool(c["fault-subscribe"]),
+                **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {}),
+            },
+            "inventory": {
+                "interval_s": int(c["inventory-interval"]),
+                "dns": _split(c["inventory-dns"], ";"),
+                "container_dns": _split(c["inventory-container-dns"], ";"),
+            },
+            "pm_files": {
+                "interval_s": int(c["pm-interval"]),
+                "subscribe": bool(c["pm-subscribe"]),
+                "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
+                "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ","),
+            },
+            "ves": {
+                "enabled": bool(c["ves-enabled"]),
+                **(
+                    {"basic_auth_user": str(c["ves-user"]), "basic_auth_password_file": f"{SECRETS}/ves-password"}
+                    if c.get("ves-user") and has_ves_password
+                    else {}
+                ),
+            },
+            "intent": {
+                "enabled": bool(_split(c["intent-report-dns"], ";")),
+                "report_dns": _split(c["intent-report-dns"], ";"),
+            },
+            "cardinality": {
+                "max_pm_series": int(c["max-pm-series"]),
+                "pm_per_object": bool(c["pm-per-object"]),
+                "measurement_allowlist": _split(c["measurement-allowlist"], ","),
+            },
+            "server": {
+                "port": HTTP_PORT,
+                "tls_port": TLS_PORT,
+                **(
+                    {"tls_cert_file": f"{CONF_DIR}/tls/server.crt", "tls_key_file": f"{CONF_DIR}/tls/server.key"}
+                    if tls
+                    else {}
+                ),
+            },
+            "coordination": {
+                "mode": str(c["ha-mode"]),
+                "lease_name": f"{self.app.name}-leader",
+                "namespace": self.model.name,
+            },
+            "streaming": {
+                "enabled": bool(c["pm-streaming"]),
+                **({"path_token_file": f"{SECRETS}/stream-target"} if c["pm-streaming"] else {}),
+            },
+            "state_dir": STATE_DIR,
+            "stale_after_s": int(c["stale-after"]),
+            "log_level": str(c["log-level"]),
+        }
+        return cfg
+
+    def _receive_ca_pem(self, skip_relation: int | None = None) -> str:
+        """PEM bundle from receive-ca-cert: certificate_transfer v1 (application data `certificates`, a JSON list)
+        or v0 (unit data `ca` and `chain`)."""
+        pems: set[str] = set()
+
+        def add(v) -> None:
+            if isinstance(v, str) and "BEGIN CERTIFICATE" in v:
+                pems.add(v.strip())
+
+        def decode(raw):
+            try:
+                return json.loads(raw)
+            except (TypeError, ValueError):
+                return raw
+
+        for rel in self.model.relations.get(RECEIVE_CA, []):
+            if rel.id == skip_relation:
+                continue
+            if self.unit.is_leader():
+                rel.data[self.app]["version"] = "1"  # ask the provider for v1 (application data)
+            if rel.app is not None:
+                v = decode(rel.data[rel.app].get("certificates"))
+                for c in v if isinstance(v, list) else [v]:
+                    add(c)
+            for u in rel.units:
+                d = rel.data[u]
+                add(decode(d.get("ca")))
+                ch = decode(d.get("chain"))
+                for c in ch if isinstance(ch, list) else [ch]:
+                    add(c)
+        return "\n".join(sorted(pems)) + "\n" if pems else ""
+
+    def _sync_receive_ca(self, event=None) -> None:
+        """Write the received CAs where Pebble's log forwarding finds them. If Pebble has already been forwarding
+        (it read its trusted certificates then), restart the workload container once so it reads them again."""
+        if not self.container.can_connect():
+            return
+        gone = event.relation.id if isinstance(event, ops.RelationBrokenEvent) else None
+        pem = self._receive_ca_pem(skip_relation=gone)
+        try:
+            current = self._read(RECEIVE_CA_PATH) if self.container.exists(RECEIVE_CA_PATH) else ""
+        except ops.pebble.PathError:
+            current = ""
+        if pem == current:
+            return
+        if not pem:
+            self.container.remove_path(RECEIVE_CA_PATH)
+            return
+        forwarding = bool(self.container.get_plan().to_dict().get("log-targets"))
+        self.container.push(RECEIVE_CA_PATH, pem, make_dirs=True, permissions=0o644)
+        logger.info("receive-ca-cert: %d CA certificate(s) written for log forwarding", pem.count("BEGIN CERTIFICATE"))
+        if forwarding:
+            # Pebble keeps the trusted certificates it read at its first TLS connection; a container restart is the
+            # only way to make it read them again. Kubernetes restarts the container, Juju sends pebble-ready.
+            logger.warning("restarting the workload container once so Pebble trusts the new CA for log forwarding")
+            try:
+                self.container.exec(
+                    ["python3", "-c", "import os, signal; os.kill(1, signal.SIGTERM)"], timeout=30
+                ).wait()
+            except (
+                ops.pebble.ExecError,
+                ops.pebble.ChangeError,
+                ops.pebble.APIError,
+                ops.pebble.ConnectionError,
+                ConnectionError,
+            ):
+                pass  # Pebble went away while answering: expected
+
+    def _proxy_env(self) -> dict[str, str]:
+        """Proxy variables for the connector when use-juju-proxy is on: the model's juju-http(s)-proxy and
+        juju-no-proxy (Juju gives them to the charm as JUJU_CHARM_*), plus the cluster addresses, which never go
+        through a proxy. The values may contain credentials: they go only into the Pebble layer, never into logs,
+        status or action results."""
+        if not self.config.get("use-juju-proxy"):
+            return {}
+        env: dict[str, str] = {}
+        for name in ("HTTPS_PROXY", "HTTP_PROXY"):
+            value = os.environ.get(f"JUJU_CHARM_{name}", "").strip()
+            if value:
+                env[name] = env[name.lower()] = value
+        if not env:
+            return {}
+        no_proxy = [x.strip() for x in os.environ.get("JUJU_CHARM_NO_PROXY", "").split(",") if x.strip()]
+        no_proxy += list(CLUSTER_NO_PROXY)
+        if os.environ.get("KUBERNETES_SERVICE_HOST"):
+            no_proxy.append(os.environ["KUBERNETES_SERVICE_HOST"])
+        env["NO_PROXY"] = env["no_proxy"] = ",".join(dict.fromkeys(no_proxy))
+        return env
+
+    def _layer(self) -> ops.pebble.LayerDict:
+        return {
+            "summary": "Kaldrivon SMO Observability Connector",
+            "services": {
+                SERVICE: {
+                    "override": "replace",
+                    "summary": "connector",
+                    "startup": "enabled",
+                    "command": f"smo-observability run --config {CONF}",
+                    "user-id": WORKLOAD_UID,
+                    "group-id": WORKLOAD_UID,
+                    "environment": {
+                        "POD_NAME": self.unit.name.replace("/", "-"),
+                        "PYTHONUNBUFFERED": "1",
+                        **self._proxy_env(),
+                    },
+                    "kill-delay": "20s",  # time to delete the own subscription and give up the lease
+                    "on-check-failure": {"alive": "restart"},
+                }
+            },
+            "checks": {
+                "alive": {
+                    "override": "replace",
+                    "level": "alive",
+                    "period": "10s",
+                    "threshold": 3,
+                    "http": {"url": f"http://localhost:{HTTP_PORT}/healthz"},
+                },
+                "ready": {
+                    "override": "replace",
+                    "level": "ready",
+                    "period": "15s",
+                    "threshold": 4,
+                    "http": {"url": f"http://localhost:{HTTP_PORT}/readyz"},
+                },
+            },
+        }
+
+    def _read(self, path: str) -> str:
+        """Text of a file in the workload container."""
+        with self.container.pull(path) as f:
+            return str(f.read())
+
+    def _push(self, path: str, content: str, secret: bool = False) -> bool:
+        """Write a file only when it changed; return True when it did."""
+        try:
+            if self.container.exists(path) and self._read(path) == content:
+                return False
+        except ops.pebble.PathError:
+            pass
+        self.container.push(
+            path,
+            content,
+            make_dirs=True,
+            permissions=0o600 if secret else 0o640,
+            user_id=WORKLOAD_UID,
+            group_id=WORKLOAD_UID,
+        )
+        return True
+
+    # ------------------------------------------------------------------ reconcile
+    def _reconcile(self, _event=None) -> None:
+        if self._problems() or not self.container.can_connect():
+            return
+        creds, err = self._credentials()
+        if err or creds is None:
+            return
+        cert, key = self._tls()
+        self.dashboards.remove_non_builtin_dashboards()  # idempotent: optional dashboards are re-added below
+        if self.config.get("cross-domain-dashboard"):
+            try:
+                self.dashboards.add_dashboard(Path(DASHBOARD_21).read_text(encoding="utf-8"))
+            except OSError:
+                logger.warning("optional dashboard 21 missing from the charm")
+        changed = False
+        if self.config.get("oauth2-token-url"):
+            changed |= self._push(f"{SECRETS}/client-secret", creds["client-secret"], secret=True)
+        else:
+            changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
+        if creds.get("ves-password"):
+            changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
+        if self.config.get("pm-streaming"):
+            st = self._stream_secret()
+            if not st:
+                return  # the leader creates it; this unit waits for the peer data
+            changed |= self._push(f"{SECRETS}/stream-target", st + "\n", secret=True)
+        ca = self._trusted_pem()
+        if ca:
+            changed |= self._push(f"{CONF_DIR}/trusted-ca.pem", ca + "\n")
+        if cert and key:
+            changed |= self._push(f"{CONF_DIR}/tls/server.crt", cert)
+            changed |= self._push(f"{CONF_DIR}/tls/server.key", key, secret=True)
+        self.container.make_dir(STATE_DIR, make_parents=True, user_id=WORKLOAD_UID, group_id=WORKLOAD_UID)
+        changed |= self._push(
+            CONF, yaml.safe_dump(self.render(bool(creds.get("ves-password")), bool(cert and key)), sort_keys=False)
+        )
+        self.container.add_layer(SERVICE, self._layer(), combine=True)
+        if changed:
+            logger.info("connector configuration, credentials or certificates changed: restarting the connector")
+            self.container.restart(SERVICE)  # reads config, token and certificates at start
+        else:
+            self.container.replan()
+        self.unit.set_ports(HTTP_PORT, TLS_PORT)
+        self.unit.set_workload_version(self._version() or "")
+
+    def _version(self) -> str | None:
+        try:
+            out, _ = self.container.exec(["smo-observability", "--version"], timeout=10).wait_output()
+            return out.strip()
+        except PEBBLE_ERRORS as e:  # the version is informational; the status reports real problems
+            logger.debug("could not read the connector version: %s", type(e).__name__)
+            return None
+
+    def _on_stop(self, _event) -> None:
+        # Pebble stops the service with SIGTERM and waits `kill-delay`; the connector deletes its own subscription
+        # and releases the lease on SIGTERM. Nothing else to do here.
+        pass
+
+    def _on_collect_status(self, event: ops.CollectStatusEvent) -> None:
+        for p in self._problems():
+            event.add_status(ops.BlockedStatus(p))
+        _, err = self._credentials()
+        if err:
+            event.add_status(ops.BlockedStatus(err))
+        for opt in ("fault-subscribe", "pm-subscribe", "pm-streaming"):
+            if self.config.get(opt) and not self._tls()[0]:
+                event.add_status(ops.BlockedStatus(f"{opt} needs TLS: integrate with a tls-certificates provider"))
+        if not self.container.can_connect():
+            event.add_status(ops.WaitingStatus("waiting for the connector container"))
+            return
+        try:
+            svc = self.container.get_service(SERVICE)
+        except ops.ModelError:
+            event.add_status(ops.WaitingStatus("connector not started"))
+            return
+        if not svc.is_running():
+            event.add_status(ops.MaintenanceStatus("connector starting"))
+            return
+        caps = self._capabilities()
+        if caps is None:
+            event.add_status(ops.WaitingStatus("connector not answering yet"))
+            return
+        if not caps.get("leader"):
+            event.add_status(ops.ActiveStatus("standby"))
+            return
+        ifs = caps.get("interfaces", {})
+        ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
+        bad = sorted(
+            k
+            for k, v in ifs.items()
+            if v.get("status")
+            in ("unauthorized", "unreachable", "tls_error", "error", "invalid", "rate_limited", "unavailable")
+        )
+        if any(v.get("status") == "tls_error" for v in ifs.values()):
+            if self._trusted_pem():
+                event.add_status(
+                    ops.ActiveStatus(
+                        "certificate changed or no longer trusted: compare the fingerprint, "
+                        "then run the trust-producer-certificate action"
+                    )
+                )
+            else:
+                event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
+        if bad:
+            event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
+        event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
+
+    # ------------------------------------------------------------------ workload queries
+    def _http(self, path: str, method: str = "GET") -> str | None:
+        script = (
+            "import sys,urllib.request as u;"
+            f"r=u.Request('http://127.0.0.1:{HTTP_PORT}{path}',method='{method}');"
+            "print(u.urlopen(r,timeout=5).read().decode())"
+        )
+        try:
+            out, _ = self.container.exec(["python3", "-c", script], timeout=15).wait_output()
+            return out
+        except PEBBLE_ERRORS as e:  # not answering yet, or restarting: callers report it as such
+            logger.debug("connector did not answer %s %s: %s", method, path, type(e).__name__)
+            return None
+
+    def _capabilities(self) -> dict | None:
+        out = self._http("/capabilities")
+        try:
+            return json.loads(out) if out else None
+        except ValueError:
+            return None
+
+    def _cli(self, *args: str) -> str:
+        proc = self.container.exec(["smo-observability", *args, "--config", CONF], timeout=60)
+        try:
+            out, _ = proc.wait_output()
+        except ops.pebble.ExecError as e:
+            out = (e.stdout or "") + (e.stderr or "")
+        return out
+
+    def _need_workload(self, event: ops.ActionEvent) -> bool:
+        if not self.container.can_connect():
+            event.fail("workload container not reachable")
+            return False
+        return True
+
+    # ------------------------------------------------------------------ actions (all read-only toward the producer)
+    def _act_check_connectivity(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results({"result": self._cli("check")})
+
+    def _act_discover_capabilities(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results({"result": self._cli("discover")})
+
+    def _act_validate_config(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results({"result": self._cli("validate")})
+
+    def _act_show_enabled_interfaces(self, event: ops.ActionEvent) -> None:
+        cfg = self.render(False, bool(self._tls()[0]))
+        event.set_results(
+            {
+                "alarm-interface": cfg["fault"]["interface"],
+                "fault-mns": str(bool(cfg["source"].get("mns_root"))),
+                "tmf642": str(bool(cfg["source"].get("tmf642_base"))),
+                "auth": "oauth2-client-credentials" if cfg["source"].get("oauth2") else "static-token",
+                "fault-subscription": str(cfg["fault"]["subscribe"]),
+                "file-data-reporting": str(bool(cfg["source"].get("mns_root"))),
+                "tmf639": str(bool(cfg["source"].get("tmf639_base"))),
+                "ves": str(cfg["ves"]["enabled"]),
+                "intent-reports": str(len(cfg["intent"]["report_dns"])),
+            }
+        )
+
+    def _metrics_lines(self, prefixes: tuple[str, ...]) -> str:
+        out = self._http("/metrics") or ""
+        return "\n".join(line for line in out.splitlines() if line.startswith(prefixes) and not line.startswith("#"))
+
+    def _act_show_collection_statistics(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results(
+                {
+                    "result": self._metrics_lines(
+                        (
+                            "smo_interface_up",
+                            "smo_collection_failures_total",
+                            "smo_notifications_received_total",
+                            "smo_pm_files_total",
+                            "smo_pm_series",
+                            "smo_stream_connections",
+                            "smo_stream_units_total",
+                            "smo_alarms_active{",
+                            "smo_leader",
+                        )
+                    )
+                }
+            )
+
+    def _act_show_subscription_status(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results(
+                {
+                    "result": self._metrics_lines(
+                        (
+                            "smo_subscription_active",
+                            "smo_notifications_received_total",
+                            "smo_alarm_reconcile_corrections_total",
+                        )
+                    )
+                }
+            )
+
+    def _act_reconcile_alarms(self, event: ops.ActionEvent) -> None:
+        if self._need_workload(event):
+            event.set_results({"result": self._http("/admin/reconcile", "POST") or "no answer"})
+
+    def _act_show_standards_coverage(self, event: ops.ActionEvent) -> None:
+        caps = self._capabilities() or {}
+        event.set_results(
+            {
+                "interfaces": json.dumps(
+                    {
+                        k: {"standard": v.get("standard"), "status": v.get("status")}
+                        for k, v in (caps.get("interfaces") or {}).items()
+                    }
+                ),
+                "note": "not_offered: the management system does not provide it; not_configured: "
+                "turned off in the connector's configuration",
+            }
+        )
+
+    def _fetch_certificate(self, url: str) -> dict:
+        proc = self.container.exec(["smo-observability", "fetch-certificate", "--url", url], timeout=30)
+        try:
+            out, _ = proc.wait_output()
+        except ops.pebble.ExecError as e:
+            out = e.stdout or ""
+        try:
+            return json.loads(out)
+        except ValueError:
+            return {"error": (out or "no answer")[:300]}
+
+    def _act_trust_producer_certificate(self, event: ops.ActionEvent) -> None:
+        """Step 1 (no fingerprint): show the certificate the management system presents. Step 2: confirm it by
+        passing its SHA-256 fingerprint, which the operator compares with the one the system itself shows."""
+        if not self._need_workload(event):
+            return
+        url = self._producer_url()
+        if not url:
+            event.fail("set smo-url first")
+            return
+        info = self._fetch_certificate(url)
+        if info.get("error"):
+            event.fail(f"could not read the certificate of {url}: {info['error']}")
+            return
+        trust = info["to_trust"]
+        want = re.sub(r"[^0-9A-F]", "", str(event.params.get("fingerprint") or "").upper())
+        have = re.sub(r"[^0-9A-F]", "", trust["sha256_fingerprint"].upper())
+        results = {
+            "url": url,
+            "subject": trust["subject"],
+            "issuer": trust["issuer"],
+            "kind": trust["kind"],
+            "valid-until": str(trust["not_after"]),
+            "sha256-fingerprint": trust["sha256_fingerprint"],
+            "host-name-matches": str(info.get("host_name_matches")),
+        }
+        if info.get("warning"):
+            results["warning"] = info["warning"]
+        if not want:
+            results["next-step"] = (
+                "Compare sha256-fingerprint with the one the management system shows. If they are "
+                f"the same, run: juju run {self.app.name}/leader trust-producer-certificate "
+                "fingerprint=<sha256-fingerprint>"
+            )
+            event.set_results(results)
+            return
+        if want != have:
+            event.fail("the fingerprint does not match the certificate the system presents now; nothing was trusted")
+            return
+        rel = self.model.get_relation(PEER)
+        if not self.unit.is_leader() or rel is None:
+            event.fail(f"run this on the leader unit: juju run {self.app.name}/leader trust-producer-certificate ...")
+            return
+        rel.data[self.app][PIN_KEY] = json.dumps(
+            {"url": url, "sha256": trust["sha256_fingerprint"], "pem": info["pem"]}
+        )
+        self._reconcile()
+        results["result"] = "trusted; the connector restarts with it"
+        event.set_results(results)
+
+    def _act_forget_producer_certificate(self, event: ops.ActionEvent) -> None:
+        rel = self.model.get_relation(PEER)
+        if not self.unit.is_leader() or rel is None:
+            event.fail(f"run this on the leader unit: juju run {self.app.name}/leader forget-producer-certificate")
+            return
+        pin = self._pinned()
+        rel.data[self.app].pop(PIN_KEY, None)
+        if self.container.can_connect() and not self._trusted_pem():
+            try:
+                self.container.remove_path(f"{CONF_DIR}/trusted-ca.pem")
+            except ops.pebble.PathError:
+                pass
+        self._reconcile()
+        event.set_results({"result": f"forgot {pin['sha256']}" if pin else "no confirmed certificate was stored"})
+
+    def _act_diagnostic_report(self, event: ops.ActionEvent) -> None:
+        cfg = self.render(False, bool(self._tls()[0]))  # paths only, never secret values
+        event.set_results(
+            {
+                "config": yaml.safe_dump(cfg),
+                "capabilities": json.dumps(self._capabilities() or {}),
+                "statistics": self._metrics_lines(("smo_",)),
+                "problems": "; ".join(self._problems()) or "none",
+            }
+        )
+
+
+if __name__ == "__main__":  # pragma: nocover
+    ops.main(SmoObservabilityCharm)

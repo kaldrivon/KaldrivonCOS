@@ -1,0 +1,19 @@
+# Example: allow scraping from the COS namespace, callbacks from the SMO address, egress to the SMO and the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: smo-observability
+  namespace: smo-observability
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: smo-observability}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: <COS_NAMESPACE>}}}]
+      ports: [{port: 8080, protocol: TCP}]
+    - from: [{ipBlock: {cidr: <SMO_IP>/32}}]
+      ports: [{port: 8443, protocol: TCP}]
+  egress:
+    - to: [{ipBlock: {cidr: <SMO_IP>/32}}]
+      ports: [{port: <NB_PORT>, protocol: TCP}]
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - ports: [{port: 6443, protocol: TCP}]        # Kubernetes API (Lease); restrict to the API server address

@@ -1,0 +1,7 @@
+{"event": {"commonEventHeader": {"domain": "measurement", "eventId": "synthetic-1", "eventName": "Measurement_Synthetic",
+  "sourceName": "ManagedElement=DU-1", "reportingEntityName": "synthetic-smo", "priority": "Normal", "sequence": 0,
+  "startEpochMicrosec": 1765620000000000, "lastEpochMicrosec": 1765620900000000, "version": "4.1",
+  "vesEventListenerVersion": "7.2.1"},
+  "measurementFields": {"measurementFieldsVersion": "4.0", "measurementInterval": 900,
+   "additionalMeasurements": [{"name": "RRU.PrbUsedDl", "hashMap": {"ManagedElement=DU-1,GNBDUFunction=1,NRCellDU=1": "55"}},
+                              {"name": "DRB.UEThpDl", "hashMap": {"ManagedElement=DU-1,GNBDUFunction=1,NRCellDU=1": "n/a"}}]}}}

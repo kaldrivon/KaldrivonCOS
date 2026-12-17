@@ -1,0 +1,541 @@
+"""The running connector: owns the HTTP client, the adapters, the state stores and the collection loops.
+
+Execution model: one asyncio event loop. Each enabled domain has its own loop task (fault reconciliation,
+inventory, PM files, intents), so a slow or failing interface never blocks the others. Requests to the producer
+share one semaphore (`source.max_concurrency`). Failures back off exponentially with jitter. Only the leader
+replica runs loops and its own subscription; a standby serves health and self-monitoring metrics only.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+import time
+from contextlib import suppress
+from typing import Awaitable, Callable, Optional
+
+import httpx
+from prometheus_client import CollectorRegistry
+
+from .adapters.threegpp.fault import FaultMnS
+from .adapters.threegpp.filedata import INTERFACE as FILE_IF, FileDataReporting
+from .adapters.threegpp.intent import INTERFACE as INTENT_IF, IntentReports, IntentStatus
+from .adapters.threegpp.provisioning import INTERFACE as PROV_IF, ProvMnS
+from .adapters.threegpp import streaming as stream_mns
+from .adapters.tmforum.tmf639 import INTERFACE as TMF639_IF, Tmf639
+from .adapters.tmforum.tmf642 import Tmf642Alarms
+from .collection import pm_xml
+from .collection.backoff import Backoff
+from .configuration.settings import Settings
+from .discovery.capabilities import Capability, discover
+from .discovery.capabilities import TRANSIENT, _classify as classify
+from .events.sink import EventSink
+from .metrics.exporter import Instruments, StateCollector
+from .models.alarm import Alarm
+from .models.state import InventoryStore, ManagedElement, PmStore
+from .reconciliation.alarm_store import AlarmStore
+from .security import certs
+from .security.http import GuardedClient, is_tls_error
+
+log = logging.getLogger(__name__)
+REDISCOVER_S = 3600
+SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
+RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
+
+
+class Runtime:
+    def __init__(self, settings: Settings, transport: Optional[httpx.AsyncBaseTransport] = None,
+                 events: Optional[EventSink] = None):
+        self.settings = settings
+        s = settings
+        self.started = time.time()
+        self.registry = CollectorRegistry()
+        self.m = Instruments(self.registry)
+        self.events = events or EventSink(on_emit=lambda r: self.m.events_emitted.labels(r["event"]).inc())
+        fault_cls = Tmf642Alarms if s.fault_interface() == Tmf642Alarms.INTERFACE else FaultMnS
+        self.client = GuardedClient(s.source, fault_cls.write_patterns(s) + FileDataReporting.write_patterns(s),
+                                    transport=transport)
+        self.sem = asyncio.Semaphore(s.source.max_concurrency)
+        if fault_cls is Tmf642Alarms:
+            self.fault = Tmf642Alarms(s, self.client)
+        else:
+            self.fault = FaultMnS(s, self.client) if s.source.mns_root else None
+        self.fault_if = fault_cls.INTERFACE
+        self.prov = ProvMnS(s, self.client) if s.source.mns_root else None
+        self.files = FileDataReporting(s, self.client) if s.source.mns_root else None
+        self.tmf639 = Tmf639(s, self.client) if s.source.tmf639_base else None
+        self.intent_reader = IntentReports(self.prov) if self.prov else None
+        self.alarms = AlarmStore(s.source.id, self._on_alarm)
+        self.ves_alarms = AlarmStore(f"{s.source.id}-ves", self._on_alarm)
+        self.pm = PmStore(s.cardinality, s.stale_after_s)
+        self.inventory = InventoryStore()
+        self.intents: dict[str, IntentStatus] = {}
+        self.alarm_count_reported: dict[str, int] = {}
+        self.capabilities: dict[str, Capability] = {}
+        self.processed_files: dict[str, float] = {}
+        self.callback_secret = secrets.token_urlsafe(32)
+        self.files_secret = secrets.token_urlsafe(32)
+        self.stream_secret = self._stream_secret() if s.streaming.enabled else None
+        self.stream_connections: dict[str, stream_mns.Connection] = {}
+        self.failures: dict[str, tuple[str, str]] = {}    # interface -> (status, detail) of the last failed collection
+        self.stream_memory = stream_mns.StreamMemory()
+        self._file_lock = asyncio.Lock()
+        self.leader = s.coordination.mode == "single"
+        self.ready = False
+        self._reconcile_now = asyncio.Event()
+        self._tasks: list[asyncio.Task] = []
+        self._stop = asyncio.Event()
+        self.registry.register(StateCollector(self))
+        self.m.leader.set(1 if self.leader else 0)
+
+    # ------------------------------------------------------------------ helpers
+    def alarm_stores(self) -> list[AlarmStore]:
+        return [self.alarms] + ([self.ves_alarms] if self.settings.ves.accept_fault else [])
+
+    def _on_alarm(self, kind: str, a: Alarm, reason: str) -> None:
+        self.m.alarm_events.labels(a.source, kind, reason).inc()
+        if reason == "reconciled":
+            self.m.reconcile_changes.labels(a.source, kind).inc()
+        if reason != "initial_sync":
+            if kind == "cleared" and reason == "notification" and a.raised and a.cleared:
+                self.m.time_to_clear.labels(a.source).observe(max(0.0, (a.cleared - a.raised).total_seconds()))
+            if kind == "acknowledged" and a.raised and a.ack_time:
+                self.m.time_to_ack.labels(a.source).observe(max(0.0, (a.ack_time - a.raised).total_seconds()))
+        self.events.emit(f"alarm.{kind}", reason=reason, **a.event_fields())
+
+    def _ok(self, iface: str) -> None:
+        self.failures.pop(iface, None)
+        self.m.interface_up.labels(self.settings.source.id, iface).set(1)
+        self.m.interface_last_success.labels(self.settings.source.id, iface).set(time.time())
+
+    def _fail(self, iface: str, e: Exception) -> None:
+        src = self.settings.source.id
+        self.m.interface_up.labels(src, iface).set(0)
+        reason = "tls_error" if is_tls_error(e) else type(e).__name__
+        if isinstance(e, httpx.HTTPStatusError):
+            reason = f"http_{e.response.status_code}"
+            if e.response.status_code in (401, 403):
+                self.m.auth_failures.labels(src, iface).inc()
+        self.m.collection_failures.labels(src, iface, reason).inc()
+        self.failures[iface] = classify(e)           # shown in /capabilities until the next success
+        self.events.emit("collection.failed", level="warning", source=src, interface=iface, reason=reason,
+                         detail=str(e)[:300])
+
+    def supported(self, iface: str) -> bool:
+        c = self.capabilities.get(iface)
+        return c is not None and c.status in ("supported", "pending")
+
+    async def _timed(self, iface: str, fn: Callable[[], Awaitable]) -> object:
+        async with self.sem:
+            with self.m.collection_duration.labels(self.settings.source.id, iface).time():
+                return await fn()
+
+    # ------------------------------------------------------------------ discovery
+    async def rediscover(self) -> dict[str, Capability]:
+        caps = await discover(self.settings, self.client)
+        for k, c in caps.items():
+            prev = self.capabilities.get(k)
+            if k == PROV_IF and prev is not None and prev.status in ("supported", "not_offered", "unauthorized"):
+                c = prev                                              # keep what the reads found
+            caps[k] = c
+            self.m.interface_supported.labels(self.settings.source.id, k).set(
+                1 if c.status in ("supported", "listening") else 0)
+            if prev is None or prev.status != c.status:
+                self.events.emit("capability.discovered", source=self.settings.source.id, interface=k,
+                                 standard=c.standard, status=c.status, detail=c.detail)
+        self.capabilities = caps
+        return caps
+
+    # ------------------------------------------------------------------ collection cycles (one pass each)
+    async def sync_alarms(self) -> dict:
+        alarms = await self._timed(self.fault_if, self.fault.alarms)
+        res = self.alarms.reconcile(alarms)
+        with suppress(Exception):
+            self.alarm_count_reported = await self._timed(self.fault_if, self.fault.alarm_count)
+        self._ok(self.fault_if)
+        return res
+
+    async def sync_inventory(self) -> int:
+        s = self.settings
+        found: dict[str, ManagedElement] = {}
+        if self.tmf639 and self.supported(TMF639_IF):
+            try:
+                for r in await self._timed(TMF639_IF, self.tmf639.logical_resources):
+                    if not r.dn:
+                        continue
+                    found[r.dn] = ManagedElement(dn=r.dn, name=r.name, nf_type=r.nf_type, vendor=r.vendor,
+                                                 sw_version=r.sw_version, operational_state=r.operational_state,
+                                                 administrative_state=r.administrative_state, site=r.place,
+                                                 origin="tmf639", latitude=r.latitude, longitude=r.longitude)
+                self._ok(TMF639_IF)
+            except Exception as e:  # noqa: BLE001
+                self._fail(TMF639_IF, e)
+        enumerated: set[str] = set()
+        if self.prov:
+            for cdn in s.inventory.container_dns:
+                try:
+                    mes = await self._timed(PROV_IF, lambda cdn=cdn: self.prov.managed_elements(cdn))
+                    for dn, attrs in mes.items():
+                        e = found.setdefault(dn, ManagedElement(dn=dn, name=dn.rsplit("=", 1)[-1], origin="provmns"))
+                        e.attributes = {**(e.attributes or {}), **attrs}
+                        enumerated.add(dn)
+                    self._ok(PROV_IF)
+                except Exception as ex:  # noqa: BLE001
+                    self._fail(PROV_IF, ex)
+        for dn in s.inventory.dns:
+            found.setdefault(dn, ManagedElement(dn=dn, name=dn.rsplit("=", 1)[-1], origin="config"))
+        if self.prov and found and self.capabilities.get(PROV_IF, Capability("", "", None, "pending")).status != "not_offered":
+            ok = 0
+            for dn, e in found.items():
+                if dn in enumerated:                        # attributes came with the scoped read
+                    a = e.attributes or {}
+                    e.operational_state = str(a.get("operationalState") or e.operational_state)
+                    e.administrative_state = str(a.get("administrativeState") or e.administrative_state)
+                    e.vendor = e.vendor or str(a.get("vendorName") or "")
+                    e.sw_version = e.sw_version or str(a.get("swVersion") or "")
+                    ok += 1
+                    continue
+                try:
+                    attrs = await self._timed(PROV_IF, lambda dn=dn: self.prov.attributes(dn))
+                    e.attributes = attrs
+                    e.operational_state = str(attrs.get("operationalState") or e.operational_state)
+                    e.administrative_state = str(attrs.get("administrativeState") or e.administrative_state)
+                    e.vendor = e.vendor or str(attrs.get("vendorName") or "")
+                    e.sw_version = e.sw_version or str(attrs.get("swVersion") or "")
+                    ok += 1
+                except Exception as ex:  # noqa: BLE001
+                    if isinstance(ex, httpx.HTTPStatusError) and ex.response.status_code in (404, 405, 501) and ok == 0:
+                        self.capabilities[PROV_IF] = Capability(PROV_IF, "3GPP TS 28.532 Provisioning MnS",
+                                                                self.prov.base, "not_offered",
+                                                                f"HTTP {ex.response.status_code}")
+                    self._fail(PROV_IF, ex)
+            if ok:
+                self.capabilities[PROV_IF] = Capability(PROV_IF, "3GPP TS 28.532 Provisioning MnS", self.prov.base,
+                                                        "supported")
+                self.m.interface_supported.labels(s.source.id, PROV_IF).set(1)
+                self._ok(PROV_IF)
+        added, removed = self.inventory.replace(list(found.values()))
+        for dn in added:
+            e = self.inventory.elements[dn]
+            self.events.emit("inventory.added", source=s.source.id, nf=dn, name=e.name, nf_type=e.nf_type, origin=e.origin)
+        for dn in removed:
+            self.events.emit("inventory.removed", source=s.source.id, nf=dn)
+        return len(found)
+
+    async def sync_pm_files(self) -> int:
+        infos = await self._timed(FILE_IF, self.files.list_files)
+        self._ok(FILE_IF)
+        done = 0
+        for info in sorted(infos, key=lambda f: str(f.get("fileReadyTime") or "")):
+            if await self.process_file(info, via="list"):
+                done += 1
+        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
+        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
+            del self.processed_files[k]
+        return done
+
+    async def process_file(self, info: dict, via: str = "list") -> bool:
+        """Fetch and parse one announced or listed file once. True when its samples were stored."""
+        src = self.settings.source.id
+        loc = info["fileLocation"]
+        async with self._file_lock:
+            if loc in self.processed_files:
+                return False
+            try:
+                data = await self._timed(FILE_IF, lambda: self.files.fetch(info))
+                parsed = pm_xml.parse(data)
+                kept = self.pm.add(parsed.samples)
+                self.m.pm_files.labels(src, "parsed").inc()
+                self.events.emit("pm.file_processed", source=src, file=loc.rsplit("/", 1)[-1], samples=len(parsed.samples),
+                                 kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end, via=via)
+                ok = True
+            except PermissionError as e:
+                self.m.pm_files.labels(src, "skipped_foreign_host").inc()
+                self.events.emit("pm.file_skipped", level="warning", source=src, reason=str(e))
+                ok = False
+            except (ValueError, SyntaxError) as e:
+                self.m.pm_files.labels(src, "invalid").inc()
+                self.m.pm_parse_failures.labels(src, FILE_IF).inc()
+                self.events.emit("pm.file_invalid", level="warning", source=src, file=loc.rsplit("/", 1)[-1],
+                                 reason=str(e)[:300])
+                ok = False
+            except Exception as e:  # noqa: BLE001 - try again at the next listing
+                self._fail(FILE_IF, e)
+                return False
+            self.processed_files[loc] = time.time()
+            return ok
+
+    def on_file_ready(self, infos: list[dict]) -> None:
+        """notifyFileReady: fetch each announced file now, in the background (the HTTP answer does not wait)."""
+        for info in infos:
+            t = asyncio.create_task(self.process_file(info, via="notification"))
+            self._tasks.append(t)
+            t.add_done_callback(lambda task: task in self._tasks and self._tasks.remove(task))
+
+    # ------------------------------------------------------------------ streaming (TS 28.532), consumer side
+    def _stream_secret(self) -> str:
+        s = self.settings.streaming
+        f = s.path_token_file or (self.settings.state_dir / f"stream-target-{self.settings.source.id}.secret")
+        if f.exists():
+            v = f.read_text(encoding="utf-8").strip()
+            if len(v) >= 16:
+                return v
+        if s.path_token_file:
+            raise ValueError(f"streaming.path_token_file {f} is missing, empty or shorter than 16 characters")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        v = secrets.token_urlsafe(32)
+        f.write_text(v + "\n", encoding="utf-8")
+        f.chmod(0o600)
+        return v
+
+    def stream_target(self) -> Optional[str]:
+        """The value for reportingCtrl.streamTarget of a PerfMetricJob that streams to this connector."""
+        if not self.stream_secret or not self.settings.fault.callback_base_url:
+            return None
+        return (str(self.settings.fault.callback_base_url).rstrip("/") + f"/streaming/{self.stream_secret}"
+                + stream_mns.SERVICE_PATH)
+
+    async def sync_intents(self) -> int:
+        n = 0
+        for dn in self.settings.intent.report_dns:
+            try:
+                st = await self._timed(INTENT_IF, lambda dn=dn: self.intent_reader.read(dn))
+                prev = self.intents.get(dn)
+                self.intents[dn] = st
+                if prev is None or prev.status != st.status:
+                    self.events.emit("intent.status", source=self.settings.source.id, intent=st.intent,
+                                     report=dn, status=st.status, not_fulfilled_state=st.not_fulfilled_state)
+                n += 1
+                self._ok(INTENT_IF)
+            except Exception as e:  # noqa: BLE001
+                self._fail(INTENT_IF, e)
+        return n
+
+    # ------------------------------------------------------------------ loops
+    async def _loop(self, name: str, iface: str, interval_s: float, fn: Callable[[], Awaitable],
+                    wake: Optional[asyncio.Event] = None) -> None:
+        bo = Backoff()
+        while not self._stop.is_set():
+            delay = interval_s
+            if self.leader and (iface not in self.capabilities or self.supported(iface)):
+                try:
+                    await fn()
+                    bo.reset()
+                    self.ready = True
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    self._fail(iface, e)
+                    self.m.retries.labels(self.settings.source.id, iface).inc()
+                    delay = min(interval_s, bo.next_delay())
+            waiters = [asyncio.ensure_future(self._stop.wait())]
+            if wake is not None:
+                waiters.append(asyncio.ensure_future(wake.wait()))
+            done, pending = await asyncio.wait(waiters, timeout=delay, return_when=asyncio.FIRST_COMPLETED)
+            for p in pending:
+                p.cancel()
+            if wake is not None and wake.is_set():
+                wake.clear()
+
+    # ------------------------------------------------------------------ own-subscription record (crash recovery)
+    def _sub_file(self, kind: str = ""):
+        d = self.settings.state_dir
+        suffix = f"-{kind}" if kind else ""
+        return d / f"subscription{suffix}-{self.settings.source.id}.json" if d else None
+
+    def _remember_subscription(self, url: Optional[str], kind: str = "") -> None:
+        f = self._sub_file(kind)
+        if f is None:
+            return
+        import json
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if url:
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"url": url, "created": time.time()}))
+            tmp.replace(f)
+        elif f.exists():
+            f.unlink()
+
+    async def cleanup_orphan_subscription(self) -> Optional[str]:
+        """Delete the subscription a previous process created and could not delete (crash, kill, node loss)."""
+        import json
+        f = self._sub_file()
+        if f is None or not f.exists() or not self.fault:
+            return None
+        try:
+            url = json.loads(f.read_text()).get("url")
+        except ValueError:
+            url = None
+        if url and self.fault.owns(url):
+            self.fault.subscription_url = url
+            await self.drop_subscription()
+            return url
+        self._remember_subscription(None)
+        return None
+
+    def _subscription_failed(self, iface: str, e: Exception, bo: Backoff) -> float:
+        """A subscription that could not be created is a subscription problem, not an interface failure: polling
+        keeps running and decides smo_interface_up. A refusal (401/403) usually means the token may read but not
+        subscribe; it is retried rarely and not counted as an authentication failure."""
+        src = self.settings.source.id
+        self.m.subscription_active.labels(src, iface).set(0)
+        code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
+        if code in (401, 403):
+            self.events.emit("subscription.refused", level="warning", source=src, interface=iface, http_status=code,
+                             hint="the token may read but not subscribe: give it subscription rights, or turn the "
+                                  "subscription off; alarms and files are still collected by polling")
+            return SUBSCRIPTION_REFUSED_RETRY_S
+        status, detail = classify(e)
+        self.events.emit("subscription.failed", level="warning", source=src, interface=iface, reason=status,
+                         detail=detail)
+        return bo.next_delay()
+
+    async def _subscription_loop(self) -> None:
+        bo = Backoff()
+        src = self.settings.source.id
+        if self.leader:
+            with suppress(Exception):
+                await self.cleanup_orphan_subscription()
+        while not self._stop.is_set():
+            delay = 60.0
+            if self.leader and self.fault and self.supported(self.fault_if) and not self.fault.subscription_url:
+                try:
+                    url = await self.fault.subscribe(self.callback_secret)
+                    self._remember_subscription(url)
+                    self.m.subscription_active.labels(src, self.fault_if).set(1)
+                    self.events.emit("subscription.created", source=src, interface=self.fault_if, subscription=url,
+                                     notification_types=getattr(self.fault, "notification_types", None))
+                    self._reconcile_now.set()            # close the gap between the last poll and the subscription
+                    bo.reset()
+                except Exception as e:  # noqa: BLE001
+                    delay = self._subscription_failed(self.fault_if, e, bo)
+            elif not self.leader and self.fault and self.fault.subscription_url:
+                await self.drop_subscription()
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=delay)
+
+    async def _file_subscription_loop(self) -> None:
+        """Own notifyFileReady subscription (TS 28.532 file data reporting). Listing stays as the safety net."""
+        import json
+        bo = Backoff()
+        src = self.settings.source.id
+        if self.leader:                                   # orphan from a crashed process: delete it first
+            with suppress(Exception):
+                f = self._sub_file("files")
+                if f is not None and f.exists():
+                    url = json.loads(f.read_text()).get("url")
+                    if url and self.files.owns(url):
+                        self.files.subscription_url = url
+                        await self.drop_file_subscription()
+                    self._remember_subscription(None, "files")
+        while not self._stop.is_set():
+            delay = 60.0
+            if self.leader and self.supported(FILE_IF) and not self.files.subscription_url:
+                try:
+                    url = await self.files.subscribe(self.files_secret)
+                    self._remember_subscription(url, "files")
+                    self.m.subscription_active.labels(src, FILE_IF).set(1)
+                    self.events.emit("subscription.created", source=src, interface=FILE_IF, subscription=url,
+                                     notification_types=["notifyFileReady"])
+                    bo.reset()
+                except Exception as e:  # noqa: BLE001
+                    delay = self._subscription_failed(FILE_IF, e, bo)
+            elif not self.leader and self.files.subscription_url:
+                await self.drop_file_subscription()
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=delay)
+
+    async def drop_file_subscription(self) -> None:
+        if self.files and self.files.subscription_url:
+            url = self.files.subscription_url
+            try:
+                await self.files.unsubscribe()
+                self._remember_subscription(None, "files")
+                self.events.emit("subscription.deleted", source=self.settings.source.id, interface=FILE_IF,
+                                 subscription=url)
+            except Exception as e:  # noqa: BLE001
+                self.events.emit("subscription.delete_failed", level="warning", source=self.settings.source.id,
+                                 subscription=url, reason=str(e)[:200])
+            self.m.subscription_active.labels(self.settings.source.id, FILE_IF).set(0)
+
+    async def _housekeeping(self) -> None:
+        while not self._stop.is_set():
+            self.pm.expire()
+            for name, f in (("client", self.settings.source.client_cert_file),
+                            ("server", self.settings.server.tls_cert_file)):
+                t = certs.not_after(f)
+                if t:
+                    self.m.cert_expiry.labels(name).set(t)
+            if self.leader:
+                with suppress(Exception):
+                    await self.rediscover()
+            again = any(c.status in TRANSIENT for c in self.capabilities.values())
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=RETRY_DISCOVER_S if again else REDISCOVER_S)
+
+    async def drop_subscription(self) -> None:
+        if self.fault and self.fault.subscription_url:
+            url = self.fault.subscription_url
+            try:
+                await self.fault.unsubscribe()
+                self._remember_subscription(None)
+                self.events.emit("subscription.deleted", source=self.settings.source.id, interface=self.fault_if,
+                                 subscription=url)
+            except Exception as e:  # noqa: BLE001
+                self.events.emit("subscription.delete_failed", level="warning", source=self.settings.source.id,
+                                 subscription=url, reason=str(e)[:200])
+            self.m.subscription_active.labels(self.settings.source.id, self.fault_if).set(0)
+
+    def set_leader(self, leader: bool) -> None:
+        self.leader = leader
+        self.m.leader.set(1 if leader else 0)
+        self.events.emit("leadership.changed", leader=leader)
+        if leader:
+            self._reconcile_now.set()
+
+    def request_reconcile(self) -> None:
+        self._reconcile_now.set()
+
+    async def start(self) -> None:
+        s = self.settings
+        self.events.emit("connector.starting", source=s.source.id, mode=s.coordination.mode)
+        if self.leader:
+            with suppress(Exception):
+                await self.rediscover()
+        t = self._tasks
+        t.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
+        if self.fault and s.fault.enabled:
+            t.append(asyncio.create_task(self._loop("fault", self.fault_if, s.fault.poll_interval_s, self.sync_alarms,
+                                                    self._reconcile_now), name="fault"))
+            if s.fault.subscribe:
+                t.append(asyncio.create_task(self._subscription_loop(), name="fault-subscription"))
+        if s.inventory.enabled and (self.tmf639 or s.inventory.dns):
+            t.append(asyncio.create_task(self._loop("inventory", "inventory",
+                                                    s.inventory.interval_s, self.sync_inventory), name="inventory"))
+        if self.files and s.pm_files.enabled:
+            t.append(asyncio.create_task(self._loop("pm", FILE_IF, s.pm_files.interval_s, self.sync_pm_files), name="pm"))
+            if s.pm_files.subscribe:
+                t.append(asyncio.create_task(self._file_subscription_loop(), name="pm-subscription"))
+        if s.streaming.enabled:
+            self.m.stream_connections.labels(s.source.id).set(0)      # shown as 0 before the first connection
+            for r in ("info", "data"):
+                self.m.stream_units.labels(s.source.id, r)
+            self.events.emit("streaming.ready", source=s.source.id, stream_target_path="/streaming/<secret>"
+                             + stream_mns.SERVICE_PATH)
+        if self.intent_reader and s.intent.enabled and s.intent.report_dns:
+            t.append(asyncio.create_task(self._loop("intent", INTENT_IF, s.intent.interval_s, self.sync_intents),
+                                         name="intent"))
+        if not self.leader:
+            self.ready = True
+
+    async def stop(self) -> None:
+        self.events.emit("connector.stopping", source=self.settings.source.id)
+        self._stop.set()
+        await self.drop_subscription()
+        await self.drop_file_subscription()
+        for task in self._tasks:
+            task.cancel()
+        for task in self._tasks:
+            with suppress(asyncio.CancelledError, Exception):
+                await task
+        await self.client.aclose()

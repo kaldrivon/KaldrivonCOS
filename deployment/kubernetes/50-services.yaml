@@ -1,0 +1,23 @@
+# Metrics: cluster-internal, every replica (the standby exports self-monitoring only).
+apiVersion: v1
+kind: Service
+metadata:
+  name: smo-observability-metrics
+  namespace: smo-observability
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: smo-observability}
+  ports: [{name: metrics, port: 8080, targetPort: metrics}]
+---
+# Notification callbacks: reachable by the SMO (outside the cluster), leader pod only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: smo-observability-callbacks
+  namespace: smo-observability
+spec:
+  type: NodePort                      # or LoadBalancer when the cluster has one (Canonical K8s load-balancer feature)
+  selector:
+    app.kubernetes.io/name: smo-observability
+    smo-observability/role: leader
+  ports: [{name: https, port: 8443, targetPort: callbacks, nodePort: 30443}]

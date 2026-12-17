@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE measCollecFile [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<measCollecFile><fileHeader><fileSender localDn="&xxe;"/></fileHeader></measCollecFile>

@@ -1,0 +1,7 @@
+{"id": "7", "attributes": {"intentReference": "SubNetwork=Lab,IntentHandlingFunction=1,Intent=7",
+ "intentFulfilmentReport": {"intentFulfilmentInfo": {"fulfilmentStatus": "NOT_FULFILLED", "notFulfilledState": "ACKNOWLEDGED"},
+  "expectationFulfilmentResults": [{"expectationId": "e1", "expectationFulfilmentInfo": {"fulfilmentStatus": "NOT_FULFILLED"},
+   "targetFulfilmentResults": [{"targetName": "DLThptPerUE", "targetAchievedValue": 18.5,
+                                "targetFulfilmentInfo": {"fulfilmentStatus": "NOT_FULFILLED"}},
+                               {"targetName": "RANLatency", "targetAchievedValue": 7,
+                                "targetFulfilmentInfo": {"fulfilmentStatus": "FULFILLED"}}]}]}}}

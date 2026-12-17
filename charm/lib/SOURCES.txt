@@ -1,0 +1,4 @@
+prometheus-k8s-operator 586c005
+grafana-k8s-operator 3f4b65e
+loki-k8s-operator 93ca98e
+tls-certificates-interface 57943f1
