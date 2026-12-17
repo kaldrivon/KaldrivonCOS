@@ -37,13 +37,13 @@ jobs:
     runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # for an automatic run, exactly the commit the integration tests passed on
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
 
       - name: Version matches the tag
         run: |

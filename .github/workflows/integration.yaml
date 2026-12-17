@@ -43,11 +43,11 @@ jobs:
     runs-on: ubuntu-24.04            # the base of the charm and the rock: both are packed on the runner itself
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
 
       - name: Juju on MicroK8s (Concierge)
         run: |
@@ -88,7 +88,7 @@ jobs:
 
       - name: Upload logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-logs
           path: logs
