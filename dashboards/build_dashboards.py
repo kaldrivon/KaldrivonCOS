@@ -69,6 +69,13 @@ class D:
             defaults.update(field_extra)
         defaults.setdefault("noValue", "No data")
         if kind == "stat":
+            # "No data" must not look healthy: the base colour (shown when there is no value) is neutral and the
+            # first real colour starts at any number.
+            steps = (defaults.get("thresholds") or {}).get("steps") or [{"color": "green", "value": None}]
+            if steps[0]["value"] is None:
+                steps = [{"color": "transparent", "value": None}, {**steps[0], "value": -1e300}] + steps[1:]
+            defaults["thresholds"] = {"mode": "absolute", "steps": steps}
+            defaults.setdefault("color", {"mode": "thresholds"})
             # A tile shows the value now. A range query would let Grafana show the last value of a series that has
             # stopped (connector restarted, source down) as if it were current.
             targets = [{**t, "instant": True, "range": False, "format": "time_series"} for t in targets]
@@ -141,9 +148,13 @@ def lq(expr):
 FRESH = [{"color": "green", "value": None}, {"color": "orange", "value": 600}, {"color": "red", "value": 1800}]
 
 
+# Sources with a connector running now: look-backs over days must not bring back a source whose connector was removed.
+RUNNING = 'and on (source) group by (source) (smo_interface_supported{source=~"$source"})'
+
+
 def freshness_panel(d: D, title: str, metric: str, w=6):
     # instant query over the last 7 days: the real age, also after a restart, and "No data" only when nothing came
-    d.panel("stat", title, [inst_series(f"time() - max(max_over_time({metric}{{source=~\"$source\"}}[7d]))")],
+    d.panel("stat", title, [inst_series(f"time() - max(max_over_time({metric}{{source=~\"$source\"}}[7d]) {RUNNING})")],
             w=w, h=4, unit="s",
             thresholds=FRESH, description="Seconds since the connector last received this data. Orange after 10 "
             "minutes, red after 30 (example thresholds; set them to your collection intervals).",
@@ -169,7 +180,8 @@ def overview() -> D:
             "means the connector has nothing current to report.")
     d.panel("stat", "Last successful contact", [inst_series('time() - max by (source) (max_over_time('
                                                              'smo_interface_last_success_timestamp_seconds'
-                                                             '{source=~"$source"}[7d]))', "{{source}}")],
+                                                             '{source=~"$source"}[7d]) ' + RUNNING + ')',
+                                                             "{{source}}")],
             w=12, h=4, unit="s", thresholds=FRESH,
             options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
                      "reduceOptions": {"calcs": ["last"]}},
@@ -435,7 +447,7 @@ def standards() -> D:
           "certified conformance.", DS_VARS + [SOURCE])
     d.panel("table", "Interface status", [inst('max by (interface) (smo_interface_supported{source=~"$source"})'),
                                           inst('max by (interface) (smo_interface_up{source=~"$source"})'),
-                                          inst('time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~"$source"}[7d]))')],
+                                          inst('time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~"$source"}[7d]) ' + RUNNING + ')')],
             w=24, h=9, transformations=[{"id": "merge"}, {"id": "organize", "options": {
                 "excludeByName": {"Time": True},
                 "renameByName": {"interface": "Interface", "Value #A": "Offered", "Value #B": "Reachable",

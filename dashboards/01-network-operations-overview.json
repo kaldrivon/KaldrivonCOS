@@ -133,7 +133,23 @@
               }
             }
           ],
-          "noValue": "No data"
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -165,7 +181,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max by (source) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~\"$source\"}[7d]))",
+          "expr": "time() - max by (source) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "{{source}}",
           "instant": true,
           "range": false,
@@ -184,8 +200,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "orange",
@@ -263,8 +283,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "#C4162A",
@@ -324,8 +348,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "#FF780A",
@@ -385,8 +413,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "#F2CC0C",
@@ -446,8 +478,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "#5794F2",
@@ -516,7 +552,23 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "No data"
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -557,8 +609,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "red",
@@ -610,8 +666,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "red",
@@ -645,7 +705,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max(max_over_time(smo_alarm_last_reconcile_timestamp_seconds{source=~\"$source\"}[7d]))",
+          "expr": "time() - max(max_over_time(smo_alarm_last_reconcile_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -664,8 +724,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "orange",

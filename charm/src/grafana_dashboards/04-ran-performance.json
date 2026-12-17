@@ -163,7 +163,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max(max_over_time(smo_pm_period_end_timestamp_seconds{source=~\"$source\"}[7d]))",
+          "expr": "time() - max(max_over_time(smo_pm_period_end_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -182,8 +182,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "orange",
@@ -247,8 +251,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "blue",
+                "value": -1e+300
               }
             ]
           },
@@ -296,8 +304,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "orange",

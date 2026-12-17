@@ -115,7 +115,7 @@
           "refId": "B"
         },
         {
-          "expr": "time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~\"$source\"}[7d]))",
+          "expr": "time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "",
           "instant": true,
           "range": false,

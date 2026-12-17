@@ -129,7 +129,23 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "No data"
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -194,7 +210,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max(max_over_time(smo_inventory_last_sync_timestamp_seconds{source=~\"$source\"}[7d]))",
+          "expr": "time() - max(max_over_time(smo_inventory_last_sync_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -213,8 +229,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
               },
               {
                 "color": "orange",

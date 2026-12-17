@@ -400,7 +400,23 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No data"
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-12-17
+
+- "No data" tiles are no longer coloured green; they stay neutral.
+- Tiles that look back several days ("Last successful contact", data-age tiles, dashboard 20's time since last
+  success) show only management systems that have a connector running now, not ones whose connector was removed.
+
 ## 0.1.4 — 2026-12-17
 
 - Dashboard 01 tiles show current values: after a restart while the management system cannot be reached they show
