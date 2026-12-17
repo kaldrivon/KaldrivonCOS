@@ -7,7 +7,7 @@
 # python3-venv, sudo. Set SKIP_IMAGE=1 to reuse an image that is already imported.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
-OUT=${OUT:-/tmp/smo-it}
+OUT=${OUT:-$HOME/smo-it}          # not /tmp: the rockcraft snap's skopeo has a private /tmp
 PORT=${MOCK_SMO_PORT:-9443}
 TOKEN=synthetic-test-token                     # accepted only by the mock; not a credential of anything real
 mkdir -p "$OUT"

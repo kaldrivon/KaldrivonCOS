@@ -67,7 +67,7 @@ jobs:
       - name: Build the rock and start the test management system
         run: |
           charm/tests/integration/prepare.sh
-          sed -n 's/^export //p' /tmp/smo-it/env >> "$GITHUB_ENV"
+          sed -n 's/^export //p' "$HOME/smo-it/env" >> "$GITHUB_ENV"
 
       - name: Run integration tests
         timeout-minutes: 60
@@ -83,12 +83,7 @@ jobs:
             juju status -m "$m" --format=yaml > "logs/status-$m.yaml" 2>&1 || true
             juju debug-log -m "$m" --replay --no-tail > "logs/debug-log-$m.txt" 2>&1 || true
           done
-          cp /tmp/smo-it/mock.log logs/ 2>/dev/null || true
+          cp "$HOME/smo-it/mock.log" logs/ 2>/dev/null || true
           sudo microk8s kubectl get pods -A 2>&1 | tee logs/pods.txt >/dev/null || true
-
-      - name: Upload logs
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: integration-logs
-          path: logs
+          # printed, not uploaded: this repository's CI keeps no artifacts
+          for f in logs/*; do echo "::group::$f"; tail -n 400 "$f"; echo "::endgroup::"; done

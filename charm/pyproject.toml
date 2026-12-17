@@ -75,6 +75,7 @@ per-file-ignores = { "tests/*" = ["S101", "S105", "S106", "S108", "S310", "S607"
 max-complexity = 15
 
 [tool.codespell]
+ignore-words-list = "fulfilment"   # British spelling, as in the rest of the project
 skip = "build,lib,venv,icon.svg,.tox,.git,.mypy_cache,.ruff_cache,.coverage,uv.lock,*.json"
 
 [tool.pyright]

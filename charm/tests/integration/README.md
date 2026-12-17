@@ -26,8 +26,8 @@ On Ubuntu 24.04 with Juju 3.6 bootstrapped on MicroK8s (for example `sudo concie
 
 ```bash
 cd KaldrivonCOS
-charm/tests/integration/prepare.sh      # builds the rock, imports it, starts the test system, writes /tmp/smo-it/env
-. /tmp/smo-it/env
+charm/tests/integration/prepare.sh      # builds the rock, imports it, starts the test system, writes ~/smo-it/env
+. ~/smo-it/env
 cd charm
 charmcraft pack                         # or: sudo charmcraft pack --destructive-mode
 tox -e integration                      # about 20-30 minutes

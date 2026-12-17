@@ -58,8 +58,8 @@ Juju on MicroK8s:
 
 ```bash
 git clone https://github.com/kaldrivon/KaldrivonCOS && cd KaldrivonCOS
-charm/tests/integration/prepare.sh            # builds the image, starts the test system, writes /tmp/smo-it/env
-. /tmp/smo-it/env
+charm/tests/integration/prepare.sh            # builds the image, starts the test system, writes ~/smo-it/env
+. ~/smo-it/env
 (cd charm && charmcraft pack)
 juju add-model demo
 juju deploy ./charm/kaldrivon-smo-observability-k8s_amd64.charm --resource connector-image=$CONNECTOR_IMAGE
