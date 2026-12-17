@@ -88,22 +88,28 @@ async def discover(s: Settings, c: GuardedClient) -> dict[str, Capability]:
             raise ValueError("expected a JSON array")
 
     src = s.source
+    probes = []
     if src.mns_root:
-        await probe("3gpp-fault-mns", "3GPP TS 28.532 Fault Supervision MnS",
-                    f"{src.mns_base('fault')}/alarms/alarmCount" if s.fault.enabled else None, need_counts)
-        await probe("3gpp-file-data-reporting-mns", "3GPP TS 28.532 file data reporting MnS",
+        probes.append(probe("3gpp-fault-mns", "3GPP TS 28.532 Fault Supervision MnS",
+                    f"{src.mns_base('fault')}/alarms/alarmCount" if s.fault.enabled else None, need_counts))
+        probes.append(probe("3gpp-file-data-reporting-mns", "3GPP TS 28.532 file data reporting MnS",
                     f"{src.mns_base('file_data_reporting')}/files" if s.pm_files.enabled else None, need_list,
-                    params={"fileDataType": "Performance"})
+                    params={"fileDataType": "Performance"}))
     else:
         out["3gpp-fault-mns"] = Capability("3gpp-fault-mns", "3GPP TS 28.532", None, "not_configured", checked=now)
         out["3gpp-file-data-reporting-mns"] = Capability("3gpp-file-data-reporting-mns", "3GPP TS 28.532", None,
                                                          "not_configured", checked=now)
-    await probe("tmf642-alarm-management", "TM Forum TMF642 v4",
+    probes.append(probe("tmf642-alarm-management", "TM Forum TMF642 v4",
                 f"{str(src.tmf642_base).rstrip('/')}/alarm" if src.tmf642_base and s.fault.enabled else None,
-                need_list, params={"limit": 1})
-    await probe("tmf639-resource-inventory", "TM Forum TMF639 v4",
+                need_list, params={"limit": 1}))
+    probes.append(probe("tmf639-resource-inventory", "TM Forum TMF639 v4",
                 f"{str(src.tmf639_base).rstrip('/')}/resource" if src.tmf639_base and s.inventory.use_tmf639 else None,
-                need_list, params={"limit": 1})
+                need_list, params={"limit": 1}))
+    # All probes at once: a source that drops packets costs one timeout, not one per interface (the process must
+    # answer its health check within seconds of starting).
+    await asyncio.gather(*probes)
+    order = ["3gpp-fault-mns", "3gpp-file-data-reporting-mns", "tmf642-alarm-management", "tmf639-resource-inventory"]
+    out = {k: out[k] for k in order if k in out} | {k: v for k, v in out.items() if k not in order}
     # ProvMnS needs a DN to probe; its status is set by the first inventory / intent read.
     out["3gpp-prov-mns"] = Capability("3gpp-prov-mns", "3GPP TS 28.532 Provisioning MnS",
                                       src.mns_base("provisioning") if src.mns_root else None,

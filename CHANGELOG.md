@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-17
+
+- Fixed: when the management system's host silently dropped connections, the connector took over a minute to start,
+  failed its health check and was restarted over and over (Juju status "crash loop backoff"). It now answers its
+  health check within seconds and checks all interfaces at the same time.
+
 ## 0.1.2 — 2026-12-17
 
 - A connector that starts while the management system cannot be reached (down, or its certificate not trusted)

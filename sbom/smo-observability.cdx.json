@@ -5,9 +5,9 @@
   "metadata": {
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/smo-observability@0.1.2",
+      "bom-ref": "pkg:generic/smo-observability@0.1.3",
       "name": "smo-observability",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "supplier": {
         "name": "Kaldrivon"
       },
@@ -384,7 +384,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/smo-observability@0.1.2",
+      "ref": "pkg:generic/smo-observability@0.1.3",
       "dependsOn": [
         "pkg:pypi/annotated-types@0.8.0",
         "pkg:pypi/anyio@4.15.1",

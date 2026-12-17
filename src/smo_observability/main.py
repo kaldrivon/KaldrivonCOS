@@ -67,8 +67,9 @@ async def _run(path: str) -> int:
     for sig in (signal.SIGTERM, signal.SIGINT):
         with suppress(NotImplementedError):
             loop.add_signal_handler(sig, stop.set)
-    await rt.start()
+    # HTTP first: the health check must answer while discovery waits on a slow or silent management system.
     tasks = [asyncio.create_task(sv.serve(), name=f"http-{i}") for i, sv in enumerate(servers)]
+    await rt.start()
     if elector:
         tasks.append(asyncio.create_task(elector.run(), name="lease"))
     await stop.wait()
