@@ -88,7 +88,7 @@ a production cluster. The manual steps below do the same thing:
 
 ```bash
 juju add-model smo
-juju deploy smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/stable --trust
 juju add-secret smo-credentials token#file=$HOME/token.txt          # prints secret:<id>
 juju grant-secret smo-credentials smo-observability-k8s
 juju config smo-observability-k8s smo-url=https://<management system>:8770 credentials-secret=secret:<id>
@@ -273,7 +273,7 @@ The charm then had the name `kaldrivon-smo-observability-k8s`; it is now `smo-ob
 move to it without reinstalling:
 
 ```bash
-juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/stable
 ```
 
 Your connector keeps its name `kaldrivon-smo-observability-k8s`: use that name instead of `smo-observability-k8s` in

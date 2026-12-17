@@ -13,7 +13,7 @@ Step-by-step lab: `LAB-QUICKSTART.md`. Operator page of the charm (also its Char
 | Juju | ≥ 3.4 (Pebble log forwarding); 3.6 LTS recommended |
 | Libraries (pinned commits in `charm/lib/SOURCES.txt`) | `prometheus_k8s.v0.prometheus_scrape` (LIBPATCH 67), `grafana_k8s.v0.grafana_dashboard` (54), `loki_k8s.v1.loki_push_api` (35), `tls_certificates_interface.v4.tls_certificates` (30) |
 
-Install from Charmhub: `juju deploy smo-observability-k8s --channel=latest/edge --trust`
+Install from Charmhub: `juju deploy smo-observability-k8s --channel=latest/stable --trust` (`latest/edge`: newest build)
 (the image comes with it as the `connector-image` resource).
 
 Build locally: `python3 charm/sync_assets.py && cd charm && charmcraft pack` (Charmcraft `uv` plugin; dependencies
@@ -169,7 +169,7 @@ Until 2026-12-16 the charm was published as `kaldrivon-smo-observability-k8s`. I
 redeploying or losing relations, secrets or the trusted certificate:
 
 ```bash
-juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/stable
 ```
 
 The application keeps its name (`kaldrivon-smo-observability-k8s`), so use that name in `juju config`, `juju run`

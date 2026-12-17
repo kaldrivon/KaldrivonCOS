@@ -18,7 +18,7 @@ Updated: 2026-12-16 (0.1.0). Legend: DONE · PARTIAL · TODO · BLOCKED (reason)
 | 6 | Dashboards 01, 02, 03, 04, 06, 08, 15, 19, 20, 21 (optional); alert rules | DONE | rendered in COS Grafana in the lab |
 | 6 | Dashboards 07, 09, 10, 13, 14, 16, 18 | BLOCKED | no standardized source in MiniSMO 0.7.1 (see DASHBOARDS.md) |
 | 7 | Rock, Dockerfile, Kubernetes manifests | DONE | rock built and published by the release workflow; Dockerfile built and started in CI |
-| 8 | Juju charm, COS relations, secrets, TLS, actions | DONE | published on Charmhub (revision 20 on latest/edge); deployed with COS in the lab |
+| 8 | Juju charm, COS relations, secrets, TLS, actions | DONE | published on Charmhub as `smo-observability-k8s` (revision 3 on latest/stable, 2026-12-16; earlier revisions as `kaldrivon-smo-observability-k8s`); deployed with COS in the lab |
 | 8 | Simple install: `smo-url` with standard-location discovery, `fault.interface: auto`, `trust-producer-certificate`, `install-lab.sh`, Windows lab guide | DONE | live-tested against MiniSMO; `install-lab.sh` run end to end in the lab, `--charm-only` included |
 | 9 | Intent reports | DONE | live-tested (TEST-REPORT L14) |
 | 9 | O2ims direct adapter, MDA, R1, A1 | TODO | roadmap 0.3 / GAP-04, GAP-06 |

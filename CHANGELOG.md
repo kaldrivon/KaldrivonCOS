@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.1.0 — unreleased (2026-12-13)
+## 0.1.0 — 2026-12-16
+
+Charmhub `smo-observability-k8s` revision 3 (image resource r1) on `latest/stable`.
+
 
 First version.
 - The charm is renamed `smo-observability-k8s` (was `kaldrivon-smo-observability-k8s`, revisions up to 20): Charmhub

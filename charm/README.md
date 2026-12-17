@@ -29,7 +29,7 @@ creates measurement jobs. It verifies TLS on every connection, and keeps its cre
 ## Deploy
 
 ```bash
-juju deploy smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/stable --trust
 juju config smo-observability-k8s smo-url=https://<management-system>:<port>
 
 # the API token, in a Juju secret
@@ -47,8 +47,8 @@ The unit becomes `active` with `N interface(s) available`. `--trust` is needed o
 units (`ha-mode=kubernetes-lease`).
 
 Then connect it to COS (next section). A complete evaluation lab (Canonical Kubernetes, Juju, COS Lite and the charm
-on one Ubuntu VM) is installed by `deployment/lab/install-lab.sh`; see
-[LAB-QUICKSTART](../docs/LAB-QUICKSTART.md).
+on one Ubuntu VM) is installed by `deployment/lab/install-lab.sh` (https://github.com/kaldrivon/KaldrivonCOS/blob/main/deployment/lab/install-lab.sh); see
+[LAB-QUICKSTART](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/LAB-QUICKSTART.md).
 
 ## Try it without a management system
 
@@ -116,12 +116,12 @@ juju integrate smo-observability-k8s admin/cos.loki-logging
 
 If the CA arrives after log forwarding started, the charm restarts the workload container once (Pebble reads its
 trusted certificates only at its first connection). Relation details for charm authors:
-[CHARM-INTEGRATION](../docs/CHARM-INTEGRATION.md).
+[CHARM-INTEGRATION](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/CHARM-INTEGRATION.md).
 
 ## Configuration
 
 Usually two options are enough: `smo-url` and `credentials-secret`. `juju config smo-observability-k8s`
-lists all of them with descriptions; [CONFIGURATION](../docs/CONFIGURATION.md) maps them to the connector's settings.
+lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
 
 | Need | Options |
 |---|---|
@@ -171,12 +171,12 @@ change only the connector's own trust store.
 | active `N interface(s) available` | collecting |
 | active `standby` | another unit is active (`ha-mode=kubernetes-lease`) |
 
-More: [TROUBLESHOOTING](../docs/TROUBLESHOOTING.md).
+More: [TROUBLESHOOTING](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md).
 
 ## Upgrade and rollback
 
 ```bash
-juju refresh smo-observability-k8s --channel=latest/edge         # charm and image together
+juju refresh smo-observability-k8s --channel=latest/stable         # charm and image together
 juju refresh smo-observability-k8s --revision=<previous> --resource connector-image=<previous resource revision>
 ```
 
@@ -191,7 +191,7 @@ Until 2026-12-16 the charm was published as `kaldrivon-smo-observability-k8s`. I
 redeploying or losing relations, secrets or the trusted certificate:
 
 ```bash
-juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/stable
 ```
 
 The application keeps its name (`kaldrivon-smo-observability-k8s`), so use that name in `juju config`, `juju run`
@@ -200,7 +200,7 @@ and `juju integrate`. The lab installer (`install-lab.sh`) does this switch by i
 ## Charm or standalone
 
 The connector also runs without Juju (container or Python package) with a YAML configuration
-([INSTALLATION](../docs/INSTALLATION.md)). The charm adds: configuration from `juju config`, the token in a Juju
+([INSTALLATION](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/INSTALLATION.md)). The charm adds: configuration from `juju config`, the token in a Juju
 secret, certificates from a TLS provider, Prometheus, Grafana and Loki through COS relations, the
 `trust-producer-certificate` workflow, actions, and active-standby with a Kubernetes lease. Standalone you wire
 those yourself.
@@ -214,12 +214,12 @@ those yourself.
 - Some dashboards need data the management system may not offer (coordinates for the map, intent reports,
   measurement jobs for performance panels); those panels stay empty rather than showing invented values.
 - Tested with Juju 3.6 on MicroK8s and Canonical Kubernetes; the integration tests use a synthetic test management
-  system, and the lab tests a real one (see [TEST-REPORT](../docs/TEST-REPORT.md)).
+  system, and the lab tests a real one (see [TEST-REPORT](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TEST-REPORT.md)).
 
 ## More
 
 - Project, issues and source: <https://github.com/kaldrivon/KaldrivonCOS>
-- Security reports: [SECURITY.md](SECURITY.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security reports: [SECURITY.md](https://github.com/kaldrivon/KaldrivonCOS/blob/main/charm/SECURITY.md) · Contributing: [CONTRIBUTING.md](https://github.com/kaldrivon/KaldrivonCOS/blob/main/charm/CONTRIBUTING.md)
 - Juju: <https://documentation.ubuntu.com/juju/> · COS: <https://documentation.ubuntu.com/observability/>
 - Standards: 3GPP TS 28.532, TS 32.435, TS 28.622, TS 28.312 (<https://www.3gpp.org/specifications>), TM Forum
   Open APIs TMF639 and TMF642 (<https://www.tmforum.org/oda/open-apis/>), ONAP VES

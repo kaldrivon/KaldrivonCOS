@@ -38,7 +38,7 @@ Nothing here is a standards certification or a Canonical endorsement. Interopera
 
 - Single-VM lab with Canonical Kubernetes, Juju and COS Lite, one script: `deployment/lab/install-lab.sh`
   ([docs/LAB-QUICKSTART.md](docs/LAB-QUICKSTART.md); Windows laptop: [docs/LAB-QUICKSTART-WINDOWS.md](docs/LAB-QUICKSTART-WINDOWS.md))
-- On Juju, from Charmhub: `juju deploy smo-observability-k8s --channel=latest/edge --trust`, then
+- On Juju, from Charmhub: `juju deploy smo-observability-k8s --channel=latest/stable --trust`, then
   `juju config … smo-url=https://<host>:<port> credentials-secret=<uri>` and the `trust-producer-certificate` action
 - Run locally against an SMO, no Kubernetes:
 

@@ -144,13 +144,11 @@ Two runs on GitHub (Ubuntu 24.04 runner, Concierge, Juju 3.6, MicroK8s), commits
 
 1. ~~The repository is private.~~ Public since 2026-12-16; the documentation link and the CI page answer
    anonymously. Re-run the remote self-review to confirm A02–A05 and A08.
-2. **The new name is not on Charmhub yet** (A01). Register `smo-observability-k8s` and release a revision under
-   it; the listing request is for that name.
-3. **A revision with the new metadata must be on Charmhub** (links, icon, documentation). Charmhub shows what the
-   last uploaded revision carries.
+2. ~~New name on Charmhub~~: `smo-observability-k8s` registered and released 2026-12-16.
+3. ~~A revision with the new metadata on Charmhub~~: revision 3 (2026-12-16) shows the title, icon and GitHub links.
 4. **Automatic edge releases are off** (M04) until `AUTO_RELEASE_EDGE` is set.
 6. ~~Integration tests~~: green on every relevant push since `47ba3ad`.
-5. Listing review also expects a **stable release in the default track** (`latest/stable`); none exists yet.
+5. ~~Stable release~~: revision 3 on `latest/stable` since 2026-12-16.
 
 ## Manual steps for the maintainer
 
@@ -241,8 +239,7 @@ publisher from the name.
 
 ## Assessment
 
-**Not ready to submit yet.** Everything that can be done in the repository is done, except where marked. What stops
-submission: the new name not yet registered on Charmhub (2), a Charmhub revision carrying
-the new metadata (3) and a stable release (5). Once the repository is
-public and a revision with this metadata is released, re-run the remote self-review; if it shows only
-`repository_name`, submit the request above with the reviewer note.
+**Ready to submit, after one re-run of the remote self-review.** The repository is public, the charm is
+`smo-observability-k8s` with revision 3 on `latest/stable`, the Charmhub page shows the title, icon and GitHub links,
+and the integration tests pass on every relevant change. Re-run the remote self-review (commands above); if it shows
+only `repository_name`, submit the request above with the reviewer note.

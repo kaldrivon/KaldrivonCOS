@@ -131,7 +131,7 @@ from Charmhub. Building it yourself is only needed for unreleased changes; see "
 
 ```bash
 juju add-model smo
-juju deploy smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/stable --trust
 SECRET=$(juju add-secret smo-credentials token=<MINISMO_READ_TOKEN>)   # prints the secret URI (secret:...)
 juju grant-secret smo-credentials smo-observability-k8s
 juju config smo-observability-k8s source-id=minismo-lab smo-url=https://<MINISMO_HOST>:8770 \

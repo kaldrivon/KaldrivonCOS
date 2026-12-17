@@ -18,7 +18,7 @@
 #   automatically),
 #   NOTIFICATIONS=y|n, CB_HOST (address of a cluster node the management system reaches; default the VM address),
 #   JOB_DN (where PM jobs are created, default SubNetwork=DEMO), LB_IP (free address for the lab load balancer),
-#   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/edge)
+#   K8S_CHANNEL, JUJU_CHANNEL (default 3.6/stable), CONNECTOR_CHANNEL (default latest/stable; latest/edge for the newest build)
 #
 # Tested end to end on a Windows laptop with a Multipass VM, including live notifications, and --charm-only on that
 # lab's existing controller with a second connector.
@@ -45,7 +45,7 @@ OLD_CHARM=kaldrivon-smo-observability-k8s   # the charm's name until 2026-12-16;
 APP=${APP:-$CHARM}
 if juju status -m "lab:${SMO_MODEL:-smo}" --format=json 2>/dev/null | grep -q "\"$OLD_CHARM\""; then APP=$OLD_CHARM; fi
 JUJU_CHANNEL=${JUJU_CHANNEL:-3.6/stable}
-CONNECTOR_CHANNEL=${CONNECTOR_CHANNEL:-latest/edge}
+CONNECTOR_CHANNEL=${CONNECTOR_CHANNEL:-latest/stable}
 SMO_MODEL=${SMO_MODEL:-smo}
 COS_MODEL=${COS_MODEL:-cos}
 CONTROLLER=lab
