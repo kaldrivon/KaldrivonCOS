@@ -176,7 +176,12 @@ def test_grafana_receives_dashboards(juju: jubilant.Juju, cos_channel: str):
     juju.deploy("grafana-k8s", "grafana", channel=cos_channel, trust=True)
     juju.integrate(f"{APP}:grafana-dashboard", "grafana:grafana-dashboard")
     juju.wait(lambda s: jubilant.all_active(s, APP, "grafana"), error=jubilant.any_error)
-    password = juju.run("grafana/0", "get-admin-password").results["admin-password"]
+    # Grafana reports active before its API answers; the action says so and is retried
+    password = eventually(
+        lambda: juju.run("grafana/0", "get-admin-password").results["admin-password"],
+        "Grafana's admin password",
+        timeout=300,
+    )
     auth = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
     url = f"http://{address(juju, 'grafana/0')}:3000/api/search?type=dash-db"
 
