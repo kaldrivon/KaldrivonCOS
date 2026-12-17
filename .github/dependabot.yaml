@@ -1,0 +1,53 @@
+# Dependency monitoring. Dependabot opens pull requests; nothing merges or releases by itself: every pull request
+# runs ci.yaml (lint, unit tests, pip-audit) and, for runtime changes, integration.yaml on a real Juju model.
+# Security updates are separate (repository Settings > Code security > Dependabot security updates).
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    labels: ["dependencies"]
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Connector image: requirements.lock (exact pins with hashes; pyproject.toml holds the ranges)
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "workload"]
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+
+  # Charm: charm/pyproject.toml + charm/uv.lock
+  - package-ecosystem: "uv"
+    directory: "/charm"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "charm"]
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      canonical:
+        patterns: ["ops", "ops-*", "jubilant", "cosl"]
+      dev-tooling:
+        patterns: ["ruff", "pyright", "codespell", "coverage", "pytest", "pytest-*", "tox", "tox-uv", "pip-audit"]
+      runtime:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # Plain Dockerfile base image (the rock's base ubuntu@24.04 is updated with rockcraft)
+  - package-ecosystem: "docker"
+    directory: "/containers"
+    schedule:
+      interval: "monthly"
+    labels: ["dependencies", "workload"]

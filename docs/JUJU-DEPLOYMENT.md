@@ -1,6 +1,7 @@
 # Juju deployment
 
-Step-by-step lab: `LAB-QUICKSTART.md`. This page is the reference.
+Step-by-step lab: `LAB-QUICKSTART.md`. Operator page of the charm (also its Charmhub documentation link):
+`charm/README.md`. Relation data for charm authors: `CHARM-INTEGRATION.md`. This page is the reference.
 
 ## Charm
 
@@ -15,7 +16,8 @@ Step-by-step lab: `LAB-QUICKSTART.md`. This page is the reference.
 Install from Charmhub: `juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust`
 (the image comes with it as the `connector-image` resource).
 
-Build locally: `python3 charm/sync_assets.py && cd charm && charmcraft pack`.
+Build locally: `python3 charm/sync_assets.py && cd charm && charmcraft pack` (Charmcraft `uv` plugin; dependencies
+locked in `charm/uv.lock`; development commands `tox -e format|lint|unit|integration`, see `charm/CONTRIBUTING.md`).
 
 Releases: pushing a tag `vX.Y.Z` (matching `pyproject.toml` and `containers/rockcraft.yaml`) runs
 `.github/workflows/release.yaml`, which packs the rock and the charm on an Ubuntu 24.04 runner, uploads both to
@@ -25,11 +27,13 @@ Charmhub and releases them to `latest/edge`. Move an existing revision to anothe
 
 ## Relations
 
+All endpoints are declared `optional: true`: the charm reaches `active` without any of them.
+
 | Endpoint | Interface | Typical provider | What happens |
 |---|---|---|---|
-| `metrics-endpoint` (provides) | `prometheus_scrape` | `prometheus` (COS) | Prometheus scrapes `*:8080/metrics` on every unit; alert rules from `charm/src/prometheus_alert_rules` are forwarded |
-| `grafana-dashboard` (provides) | `grafana_dashboard` | `grafana` (COS) | Dashboards 01–20 (and 21 when enabled) appear in Grafana |
-| `logging` (requires) | `loki_push_api` | `loki` (COS) | Pebble forwards the connector's stdout (events, logs) to Loki |
+| `metrics-endpoint` (provides, optional) | `prometheus_scrape` | `prometheus` (COS) | Prometheus scrapes `*:8080/metrics` on every unit; alert rules from `charm/src/prometheus_alert_rules` are forwarded |
+| `grafana-dashboard` (provides, optional) | `grafana_dashboard` | `grafana` (COS) | Dashboards 01–20 (and 21 when enabled) appear in Grafana |
+| `logging` (requires, optional) | `loki_push_api` | `loki` (COS) | Pebble forwards the connector's stdout (events, logs) to Loki |
 | `certificates` (requires, optional) | `tls-certificates` | `self-signed-certificates`, Vault, … | Certificate for the HTTPS callback port |
 | `receive-ca-cert` (requires, optional) | `certificate_transfer` | COS's `ca` (`send-ca-cert`) | CA to trust when pushing logs to an HTTPS Loki address |
 | `smo-peers` (peer) | — | — | Reserved for coordination data |
@@ -165,8 +169,9 @@ juju refresh kaldrivon-smo-observability-k8s --path ./<PREVIOUS>.charm --resourc
 
 The connector keeps no state that a new version must migrate (only the optional subscription record).
 
-## Not verified
+## Tests
 
-`charmcraft pack`, deployment and relations were not executed in the development environment (no Juju there);
-the charm's logic is covered by `ops.testing` state tests. First real deployment: follow LAB-QUICKSTART and report
-differences.
+Unit tests (`ops.testing`): `cd charm && tox -e unit`. Integration tests on a real Juju model with the COS and
+certificate charms, every relation, relation removal, configuration recovery and a workload restart:
+`charm/tests/integration/README.md`, run in CI by `.github/workflows/integration.yaml`. Lab results with a real
+management system: `TEST-REPORT.md`.

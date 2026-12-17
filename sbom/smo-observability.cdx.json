@@ -293,14 +293,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:pypi/starlette@0.52.1",
+      "bom-ref": "pkg:pypi/starlette@1.10.0",
       "name": "starlette",
-      "version": "0.52.1",
-      "purl": "pkg:pypi/starlette@0.52.1",
+      "version": "1.10.0",
+      "purl": "pkg:pypi/starlette@1.10.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "0029d43eb3d273bc4f83a08720b4912ea4b071087a3b48db01b7c839f7954d74"
+          "content": "478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4"
         }
       ],
       "licenses": [
@@ -400,7 +400,7 @@
         "pkg:pypi/pydantic_core@2.46.5",
         "pkg:pypi/pyyaml@6.0.3",
         "pkg:pypi/sniffio@1.3.1",
-        "pkg:pypi/starlette@0.52.1",
+        "pkg:pypi/starlette@1.10.0",
         "pkg:pypi/typing-inspection@0.4.4",
         "pkg:pypi/typing_extensions@4.16.0",
         "pkg:pypi/uvicorn@0.54.0",

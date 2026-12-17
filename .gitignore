@@ -11,3 +11,8 @@ dist/
 *.key
 *.pem
 !tests/fixtures/*.pem
+.venv
+.tox/
+.coverage
+.ruff_cache/
+logs/

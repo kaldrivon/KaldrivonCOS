@@ -1,0 +1,94 @@
+# Integration tests: deploy the packed charm and the rock on Juju 3.6 / MicroK8s, with the real COS charms
+# (prometheus-k8s, grafana-k8s, loki-k8s) and self-signed-certificates from Charmhub. The management system is the
+# synthetic test peer tests/serve_mock_smo.py. Runs on every change to main and every pull request that touches
+# the charm, the connector or its image; documentation-only changes skip it.
+name: integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - "charm/**"
+      - "src/**"
+      - "containers/**"
+      - "dashboards/**"
+      - "alert-rules/**"
+      - "requirements.lock"
+      - "pyproject.toml"
+      - "tests/mock_producer.py"
+      - "tests/serve_mock_smo.py"
+      - "tests/fixtures/**"
+      - ".github/workflows/integration.yaml"
+  pull_request:
+    paths:
+      - "charm/**"
+      - "src/**"
+      - "containers/**"
+      - "dashboards/**"
+      - "alert-rules/**"
+      - "requirements.lock"
+      - "pyproject.toml"
+      - "tests/mock_producer.py"
+      - "tests/serve_mock_smo.py"
+      - "tests/fixtures/**"
+      - ".github/workflows/integration.yaml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    name: Integration tests (Juju 3.6, MicroK8s, COS)
+    runs-on: ubuntu-24.04            # the base of the charm and the rock: both are packed on the runner itself
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Juju on MicroK8s (Concierge)
+        run: |
+          sudo snap install --classic concierge
+          sudo concierge prepare -p microk8s --juju-channel 3.6/stable
+          snap list rockcraft >/dev/null 2>&1 || sudo snap install rockcraft --classic
+          snap list charmcraft >/dev/null 2>&1 || sudo snap install charmcraft --classic
+          juju version
+
+      - name: Pack the charm
+        run: |
+          cd charm
+          sudo charmcraft pack --destructive-mode
+          sudo chown "$USER" ./*.charm
+          ls -l ./*.charm
+
+      - name: Build the rock and start the test management system
+        run: |
+          charm/tests/integration/prepare.sh
+          sed -n 's/^export //p' /tmp/smo-it/env >> "$GITHUB_ENV"
+
+      - name: Run integration tests
+        timeout-minutes: 60
+        env:
+          KEEP_MODEL: "1"                # the runner is thrown away; keeping the model lets the next step log it
+        run: cd charm && uv run --frozen --only-group ci tox -e integration
+
+      - name: Collect logs
+        if: ${{ failure() }}
+        run: |
+          mkdir -p logs
+          for m in $(juju models --format=json | jq -r '.models[]."short-name"'); do
+            juju status -m "$m" --format=yaml > "logs/status-$m.yaml" 2>&1 || true
+            juju debug-log -m "$m" --replay --no-tail > "logs/debug-log-$m.txt" 2>&1 || true
+          done
+          cp /tmp/smo-it/mock.log logs/ 2>/dev/null || true
+          sudo microk8s kubectl get pods -A 2>&1 | tee logs/pods.txt >/dev/null || true
+
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-logs
+          path: logs

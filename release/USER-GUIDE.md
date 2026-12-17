@@ -259,6 +259,7 @@ starting points to tune.
 | Measurement dashboards empty | no measurement job in MiniSMO (section 7, step 4), or wait two 5-minute periods |
 | Log panels ("alarm log", "most frequent problems") empty, other panels fine | logs cannot reach Loki over HTTPS; relate the COS CA (section 5, `receive-ca-cert`) |
 | Map shows no NFs | the management system gives no coordinates for them |
+| `unreachable` on every interface, and the management system is reached through a web proxy | the connector connects directly by default. To use the proxy set for the Juju model (`juju model-config juju-https-proxy=...`), run `juju config kaldrivon-smo-observability-k8s use-juju-proxy=true`; put the management system's address in `juju-no-proxy` if it must be reached directly |
 | `multipass shell` times out after install | the VM is short of memory or stopped: `multipass restart cos-lab`; give it more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
 | Status `blocked` after changing the token | the new token was empty or lacks rights (section 10) |
 | `rate_limited` (HTTP 429) on every interface | the management system limits requests. MiniSMO also refuses a whole machine for a minute after repeated wrong tokens from it, which hits every connector on that machine: check that each connector's token is valid. The connector retries by itself |

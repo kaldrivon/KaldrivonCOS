@@ -1,9 +1,12 @@
-# Free-tier friendly: one Ubuntu job, no paid runners, no package publishing, no artifact storage.
+# Checks on every push to main and every pull request. Free-tier friendly: standard Ubuntu runners, no package
+# publishing, no artifact storage. Integration tests on Juju: integration.yaml. Releases: release.yaml.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 6 * * 1"         # weekly: new advisories against the locked dependencies show up without a commit
 permissions:
   contents: read
 jobs:
@@ -20,13 +23,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.lock
           pip install --no-deps -e .
-          pip install pytest pytest-asyncio "ops[testing]" cosl cryptography
+          pip install pytest pytest-asyncio
       - name: Connector tests
         run: python -m pytest -q
       - name: Charm entry point is executable (Juju runs it directly)
         run: test -x charm/src/charm.py
-      - name: Charm tests
-        run: cd charm && python -m pytest tests/unit -q -p no:warnings
       - name: Dashboards are generated from source
         run: |
           python dashboards/build_dashboards.py
@@ -52,6 +53,53 @@ jobs:
         run: python docs/handbook/examples/ch05_100_nfs.py
       - name: Byte-compile
         run: python -m compileall -q src charm/src
+  charm-lint:
+    name: Charm lint (codespell, ruff, pyright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: tox -e lint
+        run: cd charm && uv run --frozen --only-group ci tox -e lint
+      - name: Charm licence and security policy are the repository's
+        run: cmp LICENSE charm/LICENSE && cmp SECURITY.md charm/SECURITY.md
+      - name: Lock file matches pyproject.toml
+        run: cd charm && uv lock --check
+
+  charm-unit:
+    name: Charm unit tests (Python 3.12, as on the ubuntu@24.04 base)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: tox -e unit
+        run: cd charm && uv run --frozen --only-group ci tox -e unit
+
+  dependency-audit:
+    name: Known vulnerabilities in locked dependencies (pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Connector image dependencies (requirements.lock)
+        run: uvx pip-audit --disable-pip --require-hashes -r requirements.lock
+      - name: Charm dependencies (charm/uv.lock)
+        run: |
+          cd charm
+          uv export --no-default-groups --frozen --no-emit-project --format requirements-txt -o /tmp/charm-requirements.txt
+          uvx pip-audit --disable-pip --require-hashes -r /tmp/charm-requirements.txt
+
   image:
     # The plain Dockerfile (the rock is built by the release workflow). Builds, then checks the image starts as the
     # unprivileged user and answers its health endpoint with an empty configuration.
@@ -72,5 +120,5 @@ jobs:
         run: |
           mkdir -p /tmp/cfg && printf 'source:\n  id: ci\n  url: https://smo.invalid\n' > /tmp/cfg/config.yaml
           docker run -d --name smo-ci -p 8080:8080 -v /tmp/cfg:/etc/smo-observability:ro smo-observability:ci
-          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
           docker logs smo-ci; exit 1

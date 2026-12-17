@@ -1,0 +1,84 @@
+# The charm's own Python project. Charmcraft's uv plugin installs `dependencies` from uv.lock into the charm;
+# the dependency groups are development tools only (tox.ini selects them). The connector workload has its own
+# project and lock file at the repository root (pyproject.toml, requirements.lock) and is shipped in the OCI image,
+# not in the charm.
+[project]
+name = "kaldrivon-smo-observability-k8s"
+version = "0.1.0"
+description = "Juju Kubernetes charm for the Kaldrivon SMO Observability Connector"
+license = "Apache-2.0"
+# The charm runs on the ubuntu@24.04 base (Python 3.12). Tested with 3.12 and 3.13.
+requires-python = ">=3.12"
+dependencies = [
+    "ops>=2.17,<4",
+    # PYDEPS of the charm libraries in lib/ (grafana_dashboard, loki_push_api, prometheus_scrape,
+    # tls_certificates v4)
+    "cosl>=0.0.53",
+    "cryptography>=43",
+    "pydantic>=2,<3",
+    "PyYAML>=6,<7",
+]
+
+[dependency-groups]
+lint = [
+    "ruff>=0.15,<1",
+    "codespell>=2.4,<3",
+    "pyright>=1.1.400,<2",
+]
+unit = [
+    "coverage[toml]>=7.6,<8",
+    "ops[testing]",
+    "pytest>=8.3,<10",
+]
+integration = [
+    "jubilant>=1.4,<2",
+    "pytest>=8.3,<10",
+    "PyYAML>=6,<7",
+    "cryptography>=43",
+]
+ci = [
+    "pip-audit>=2.9,<3",
+    "tox>=4.24,<5",
+    "tox-uv>=1.25,<2",
+]
+
+[tool.uv]
+# Only binary wheels for the packages that need a compiler (cryptography, cffi, pydantic-core, rpds-py and
+# friends): building them from source pulls in Rust/maturin (see the release run of 2026-12-15). uv installs
+# wheels by default; this makes it a hard rule for the build-time packages.
+no-build-package = ["cryptography", "cffi", "pydantic-core", "rpds-py", "pyyaml"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+log_level = "INFO"
+log_cli_format = "%(levelname)s %(name)s %(message)s"
+
+[tool.ruff]
+line-length = 120                 # the repository's convention (CONTRIBUTING.md)
+target-version = "py312"
+extend-exclude = ["lib", "__pycache__", "*.egg-info"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "B", "C90", "UP", "S", "BLE", "LOG", "G"]
+# S101: assert is how pytest checks. S603: the charm only runs commands in the workload container through Pebble,
+# never through subprocess (tests/integration uses subprocess with fixed argument lists).
+ignore = ["S603"]
+per-file-ignores = { "tests/*" = ["S101", "S105", "S106", "S108", "S310", "S607"] }
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.codespell]
+skip = "build,lib,venv,icon.svg,.tox,.git,.mypy_cache,.ruff_cache,.coverage,uv.lock,*.json"
+
+[tool.pyright]
+include = ["src", "tests"]
+extraPaths = ["lib", "src", "../src"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"

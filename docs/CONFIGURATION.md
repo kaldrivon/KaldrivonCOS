@@ -86,5 +86,6 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `state_dir` | — | Keeps the own subscription URL so a crash leaves no orphan |
 | `stale_after_s` [stale-after] | 900 | |
 | `log_level` [log-level] | INFO | |
+| — [use-juju-proxy] | false | Charm only. When true, the charm gives the connector the model's `juju-https-proxy`, `juju-http-proxy` and `juju-no-proxy` (as `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`), always adding `localhost`, `127.0.0.1`, `.svc`, `.cluster.local` and the Kubernetes API address to `NO_PROXY`. Standalone: set those variables in the process environment yourself |
 
 Example: `deployment/examples/config.example.yaml`.

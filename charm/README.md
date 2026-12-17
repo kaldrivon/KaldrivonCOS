@@ -1,0 +1,213 @@
+# Kaldrivon SMO Observability Connector charm
+
+`kaldrivon-smo-observability-k8s` is a Juju Kubernetes charm that connects a telecom management system (an SMO, OSS
+or network management system) to the [Canonical Observability Stack](https://documentation.ubuntu.com/observability/)
+(COS). It reads alarms, performance measurements, inventory and intent reports through published standard
+interfaces and gives them to COS: metrics to Prometheus, events and logs to Loki, dashboards to Grafana.
+
+It is for operators who run COS and want their RAN and core network's fault and performance data next to the rest
+of their infrastructure, without vendor-specific integrations.
+
+**Read-only by design.** The connector never acknowledges or clears alarms, never changes configuration and never
+creates measurement jobs. It verifies TLS on every connection, and keeps its credentials in a Juju secret.
+
+| Standard | Used for |
+|---|---|
+| 3GPP TS 28.532 Fault Supervision MnS, or TM Forum TMF642 | alarms (list, counts, optional notifications) |
+| 3GPP TS 28.532 file data reporting MnS + TS 32.435 files; TS 28.532 streaming | performance measurements |
+| TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only) | network function inventory and locations |
+| 3GPP TS 28.312 intent reports | intent fulfilment |
+| ONAP VES 7.x | measurement and fault events pushed by the system (optional) |
+
+## Requirements
+
+- Juju 3.4 or later (3.6 LTS recommended) on a Kubernetes cloud, e.g. Canonical Kubernetes or MicroK8s, amd64.
+- COS or COS Lite (Prometheus, Grafana, Loki), in the same model or offered across models.
+- A management system that offers at least one of the interfaces above over HTTPS, and an API token for it (read
+  rights are enough; subscription rights only for live notifications).
+
+## Deploy
+
+```bash
+juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
+juju config kaldrivon-smo-observability-k8s smo-url=https://<management-system>:<port>
+
+# the API token, in a Juju secret
+juju add-secret smo-credentials token=<TOKEN>
+juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
+juju config kaldrivon-smo-observability-k8s credentials-secret=<secret URI printed by add-secret>
+
+# trust the management system's certificate: show it, compare the fingerprint with the one the system shows,
+# then confirm it
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
+juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+```
+
+The unit becomes `active` with `N interface(s) available`. `--trust` is needed only for active-standby with several
+units (`ha-mode=kubernetes-lease`).
+
+Then connect it to COS (next section). A complete evaluation lab (Canonical Kubernetes, Juju, COS Lite and the charm
+on one Ubuntu VM) is installed by `deployment/lab/install-lab.sh`; see
+[LAB-QUICKSTART](../docs/LAB-QUICKSTART.md).
+
+## Try it without a management system
+
+The integration tests use a small synthetic test management system (three network functions, two alarms, one
+measurement file; all synthetic). The same steps give you a working demonstration on any Ubuntu 24.04 machine with
+Juju on MicroK8s:
+
+```bash
+git clone https://github.com/kaldrivon/KaldrivonCOS && cd KaldrivonCOS
+charm/tests/integration/prepare.sh            # builds the image, starts the test system, writes /tmp/smo-it/env
+. /tmp/smo-it/env
+(cd charm && charmcraft pack)
+juju add-model demo
+juju deploy ./charm/kaldrivon-smo-observability-k8s_amd64.charm --resource connector-image=$CONNECTOR_IMAGE
+juju add-secret smo-credentials token=$MOCK_SMO_TOKEN
+juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
+juju config kaldrivon-smo-observability-k8s smo-url=$MOCK_SMO_URL credentials-secret=<secret URI>
+juju run kaldrivon-smo-observability-k8s/0 trust-producer-certificate          # compare with:
+openssl x509 -in $MOCK_SMO_CA -noout -fingerprint -sha256
+juju run kaldrivon-smo-observability-k8s/0 trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju deploy prometheus-k8s prometheus --channel=2/stable --trust
+juju deploy grafana-k8s grafana --channel=2/stable --trust
+juju integrate kaldrivon-smo-observability-k8s:metrics-endpoint prometheus
+juju integrate kaldrivon-smo-observability-k8s:grafana-dashboard grafana
+juju run grafana/0 get-admin-password                  # then open the URL it prints
+```
+
+Dashboard *01 Network Operations Overview* shows the two synthetic alarms (one critical, one major), *06 Network
+Function Inventory* the three network functions, and *08 Geographic Network Overview* their positions.
+
+## Integrations
+
+Every endpoint is optional: the charm reaches `active` without any of them and keeps collecting when one is
+removed.
+
+| Endpoint | Interface | Integrate with | What happens |
+|---|---|---|---|
+| `metrics-endpoint` (provides) | `prometheus_scrape` | `prometheus-k8s` | Prometheus scrapes port 8080 `/metrics` on every unit and receives the charm's alert rules (critical alarms, alarm storms, interface down, stale data, …) |
+| `grafana-dashboard` (provides) | `grafana_dashboard` | `grafana-k8s` | Nine dashboards appear in Grafana (a tenth with `cross-domain-dashboard=true`) |
+| `logging` (requires) | `loki_push_api` | `loki-k8s` | Pebble forwards the connector's structured events and logs to Loki |
+| `certificates` (requires) | `tls-certificates` | `self-signed-certificates`, Vault, … | Certificate for the HTTPS port 8443 that receives notifications, measurement streams and VES. Needed for `fault-subscribe`, `pm-subscribe` and `pm-streaming` |
+| `receive-ca-cert` (requires) | `certificate_transfer` | the CA behind COS's HTTPS addresses (`send-ca-cert`) | The charm installs that CA so Pebble can push logs to an HTTPS Loki address. Without it such pushes fail with `x509: certificate signed by unknown authority` |
+
+Same model:
+
+```bash
+juju integrate kaldrivon-smo-observability-k8s:metrics-endpoint prometheus:metrics-endpoint
+juju integrate kaldrivon-smo-observability-k8s:grafana-dashboard grafana:grafana-dashboard
+juju integrate kaldrivon-smo-observability-k8s:logging loki:logging
+juju integrate kaldrivon-smo-observability-k8s:certificates self-signed-certificates:certificates
+```
+
+COS in another model (`cos`), as COS Lite is usually deployed:
+
+```bash
+juju offer cos.prometheus:metrics-endpoint prometheus-scrape
+juju offer cos.grafana:grafana-dashboard grafana-dashboards
+juju offer cos.loki:logging loki-logging
+juju offer cos.ca:send-ca-cert cos-ca                    # only when COS serves HTTPS with a private CA
+juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca   # before logging, if you can
+juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
+```
+
+If the CA arrives after log forwarding started, the charm restarts the workload container once (Pebble reads its
+trusted certificates only at its first connection). Relation details for charm authors:
+[CHARM-INTEGRATION](../docs/CHARM-INTEGRATION.md).
+
+## Configuration
+
+Usually two options are enough: `smo-url` and `credentials-secret`. `juju config kaldrivon-smo-observability-k8s`
+lists all of them with descriptions; [CONFIGURATION](../docs/CONFIGURATION.md) maps them to the connector's settings.
+
+| Need | Options |
+|---|---|
+| The system publishes an interface somewhere other than the standard location | `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name` |
+| Force one alarm standard | `fault-interface` (`auto`, `3gpp-fault-mns`, `tmf642-alarm-management`) |
+| OAuth 2.0 instead of a static token | `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret |
+| Live notifications, files as soon as ready, streams | `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming` |
+| VES events | `ves-enabled`, `ves-user`; key `ves-password` in the secret |
+| Fewer series | `measurement-allowlist`, `max-pm-series`, `pm-per-object` |
+| Reach the system through the model's web proxy | `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`) |
+| Active-standby | `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit` |
+
+Juju's own model settings (logging of the charm itself, proxies for downloads) stay in `juju model-config`; the
+charm has no options that duplicate them. `log-level` sets the connector's log level, not the charm's.
+
+## Actions
+
+All are read-only toward the management system. `trust-producer-certificate` and `forget-producer-certificate`
+change only the connector's own trust store.
+
+| Action | Shows |
+|---|---|
+| `check-connectivity` | each configured interface: reachable, authorised, offered |
+| `discover-capabilities` | which standard interfaces the system offers |
+| `show-enabled-interfaces` | which adapters the configuration turns on |
+| `validate-config` | whether the rendered connector configuration is valid |
+| `show-collection-statistics`, `show-subscription-status` | collection, notification, file and stream counters |
+| `reconcile-alarms` | re-reads the full alarm list now |
+| `show-standards-coverage` | the standard behind each interface and its status |
+| `show-stream-target` | the value for a PerfMetricJob's `streamTarget` |
+| `diagnostic-report` | configuration (without secrets), capabilities and counters, for support |
+| `trust-producer-certificate` [`fingerprint`] | the system's certificate; with `fingerprint`, trusts it |
+| `forget-producer-certificate` | removes the trusted certificate |
+
+## Status
+
+| Status | Meaning and what to do |
+|---|---|
+| blocked `set smo-url …` | no address configured |
+| blocked `set credentials-secret …` / `credentials-secret not found …` / `… has no token value` | create the secret, grant it, set the option |
+| blocked `… must start with https://` | the connector talks only HTTPS |
+| blocked `fault-subscribe needs TLS: …` | integrate `certificates` |
+| waiting / maintenance | the connector is starting |
+| active `certificate not trusted: …` | run `trust-producer-certificate` (see Deploy) |
+| active `certificate changed or no longer trusted: …` | the system presents another certificate: compare its fingerprint, then trust it again |
+| active `degraded: <interfaces>` | those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why |
+| active `N interface(s) available` | collecting |
+| active `standby` | another unit is active (`ha-mode=kubernetes-lease`) |
+
+More: [TROUBLESHOOTING](../docs/TROUBLESHOOTING.md).
+
+## Upgrade and rollback
+
+```bash
+juju refresh kaldrivon-smo-observability-k8s --channel=latest/edge         # charm and image together
+juju refresh kaldrivon-smo-observability-k8s --revision=<previous> --resource connector-image=<previous resource revision>
+```
+
+Each charm revision is released with one image revision, so a refresh never pulls an untested image, and nothing
+upgrades by itself. The connector keeps no state that a new version must migrate. During the restart (a few
+seconds) collection pauses; the next alarm-list read catches up on anything missed.
+
+## Charm or standalone
+
+The connector also runs without Juju (container or Python package) with a YAML configuration
+([INSTALLATION](../docs/INSTALLATION.md)). The charm adds: configuration from `juju config`, the token in a Juju
+secret, certificates from a TLS provider, Prometheus, Grafana and Loki through COS relations, the
+`trust-producer-certificate` workflow, actions, and active-standby with a Kubernetes lease. Standalone you wire
+those yourself.
+
+## Limitations
+
+- amd64 only.
+- Read-only: no alarm acknowledgement or configuration from Grafana.
+- Live notifications need the management system to reach the connector's port 8443 (`callback-base-url`); without
+  them alarms are still read every `fault-poll-interval` seconds.
+- Some dashboards need data the management system may not offer (coordinates for the map, intent reports,
+  measurement jobs for performance panels); those panels stay empty rather than showing invented values.
+- Tested with Juju 3.6 on MicroK8s and Canonical Kubernetes; the integration tests use a synthetic test management
+  system, and the lab tests a real one (see [TEST-REPORT](../docs/TEST-REPORT.md)).
+
+## More
+
+- Project, issues and source: <https://github.com/kaldrivon/KaldrivonCOS>
+- Security reports: [SECURITY.md](SECURITY.md) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Juju: <https://documentation.ubuntu.com/juju/> · COS: <https://documentation.ubuntu.com/observability/>
+- Standards: 3GPP TS 28.532, TS 32.435, TS 28.622, TS 28.312 (<https://www.3gpp.org/specifications>), TM Forum
+  Open APIs TMF639 and TMF642 (<https://www.tmforum.org/oda/open-apis/>), ONAP VES
+  (<https://docs.onap.org/projects/onap-vnfrqts-requirements/>)

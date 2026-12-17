@@ -9,8 +9,13 @@ description: |
   Canonical Observability Stack: metrics to Prometheus, events to Loki, dashboards to Grafana.
   Read-only toward the managed network: it never acknowledges or clears alarms or changes configuration.
 links:
-  source: https://kaldrivon.com
-  issues: https://kaldrivon.com
+  # The GitHub links resolve for everyone only while the repository is public (see
+  # docs/charmhub-listing-readiness.md, A02). They reach Charmhub with the next uploaded revision.
+  documentation: https://github.com/kaldrivon/KaldrivonCOS/blob/main/charm/README.md
+  issues: https://github.com/kaldrivon/KaldrivonCOS/issues
+  source: https://github.com/kaldrivon/KaldrivonCOS
+  website: https://kaldrivon.com
+  contact: https://github.com/kaldrivon/KaldrivonCOS/issues
 
 base: ubuntu@24.04
 platforms:
@@ -18,18 +23,21 @@ platforms:
 
 parts:
   charm:
-    plugin: charm
+    # uv plugin: installs `dependencies` of pyproject.toml exactly as pinned in uv.lock, and copies src/ and lib/.
+    # Packages with compiled parts come only as binary wheels (pyproject.toml, [tool.uv] no-build-package): building
+    # them from source pulls in a Rust/maturin build chain that broke the release run of 2026-12-15.
+    plugin: uv
     source: .
-    build-packages: [git]
-    # Packages with compiled parts install from PyPI wheels. Building them from source pulls in a Rust/maturin
-    # build chain that breaks whenever an upstream build tool changes (release run of 2026-12-15).
-    charm-binary-python-packages:
-      - cryptography
-      - cffi
-      - pydantic
-      - pydantic-core
-      - PyYAML
-      - rpds-py
+    build-snaps:
+      - astral-uv
+  # Files the uv plugin does not copy: the Charmhub icon and the licence and readme shipped in the charm.
+  charm-files:
+    plugin: dump
+    source: .
+    stage:
+      - icon.svg
+      - LICENSE
+      - README.md
 
 assumes:
   - k8s-api
@@ -47,14 +55,17 @@ resources:
 provides:
   metrics-endpoint:
     interface: prometheus_scrape
+    optional: true
     description: Prometheus scrapes the connector's /metrics and receives its alert rules.
   grafana-dashboard:
     interface: grafana_dashboard
+    optional: true
     description: Grafana receives the Kaldrivon SMO Observability dashboards.
 
 requires:
   logging:
     interface: loki_push_api
+    optional: true
     description: Pebble forwards the connector's structured events and logs to Loki.
   certificates:
     interface: tls-certificates
@@ -206,6 +217,13 @@ config:
       type: int
       default: 900
       description: Seconds after which collected data counts as stale.
+    use-juju-proxy:
+      type: boolean
+      default: false
+      description: |
+        Send the connector's outgoing HTTPS (management system, OAuth 2.0 token endpoint) through the model's proxy:
+        juju model-config juju-https-proxy, juju-http-proxy and juju-no-proxy. Off by default, so the connector
+        connects directly. Cluster-internal addresses (Kubernetes API, *.svc, localhost) never use the proxy.
     log-level:
       type: string
       default: INFO
@@ -222,24 +240,34 @@ config:
 actions:
   check-connectivity:
     description: Probe every configured standardized interface and report status (read-only).
+    additionalProperties: false
   discover-capabilities:
     description: Run capability discovery now and show the result.
+    additionalProperties: false
   show-enabled-interfaces:
     description: Show which adapters are enabled by configuration.
+    additionalProperties: false
   validate-config:
     description: Validate the rendered connector configuration.
+    additionalProperties: false
   show-collection-statistics:
     description: Show collection, notification, PM file and PM stream counters.
+    additionalProperties: false
   show-subscription-status:
     description: Show the connector's own subscription state.
+    additionalProperties: false
   show-stream-target:
     description: Show the streamTarget for a PerfMetricJob that streams PM to this connector (pm-streaming must be on).
+    additionalProperties: false
   reconcile-alarms:
     description: Ask the connector to re-read the full alarm list now (read-only toward the producer).
+    additionalProperties: false
   show-standards-coverage:
     description: Show the standards behind each interface and the documented gaps.
+    additionalProperties: false
   diagnostic-report:
     description: Sanitized diagnostic report (configuration without secrets, capabilities, counters).
+    additionalProperties: false
   trust-producer-certificate:
     description: |
       Show the certificate the management system presents (run without parameters), then trust it by running again
@@ -248,5 +276,7 @@ actions:
       fingerprint:
         type: string
         description: SHA-256 fingerprint to confirm (colons and spaces optional).
+    additionalProperties: false
   forget-producer-certificate:
     description: Remove the certificate stored by trust-producer-certificate.
+    additionalProperties: false
