@@ -34,7 +34,7 @@ jobs:
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE_EDGE == 'true')
     runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
@@ -104,14 +104,14 @@ jobs:
           else
             # charmcraft waits only 60 s for Charmhub's review of the upload; it can take longer (first upload of a
             # new name). The upload itself was accepted: wait for the new approved revision.
-            echo "Charmhub is still reviewing the upload; waiting up to 20 minutes for the revision"
+            echo "Charmhub is still reviewing the upload; waiting up to 40 minutes for the revision"
             REV=$BEFORE
-            for _ in $(seq 1 40); do
+            for _ in $(seq 1 80); do
               sleep 30
               REV=$(latest)
               [ "$REV" -gt "$BEFORE" ] && break
             done
-            [ "$REV" -gt "$BEFORE" ] || { echo "no new approved revision after 20 minutes"; charmcraft revisions "$CHARM"; exit 1; }
+            [ "$REV" -gt "$BEFORE" ] || { echo "no new approved revision after 40 minutes"; charmcraft revisions "$CHARM"; exit 1; }
           fi
           echo "charm revision $REV"
           echo "CHARM_REV=$REV" >> "$GITHUB_ENV"
