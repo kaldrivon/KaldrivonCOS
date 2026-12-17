@@ -136,7 +136,7 @@ change only the connector's own trust store.
 
 - `check-connectivity`: whether each configured interface is reachable, authorised and offered
 - `discover-capabilities`: which standard interfaces the system offers
-- `show-enabled-interfaces`: which adapters the configuration turns on
+- `show-enabled-interfaces`: which standardized interfaces the connector uses, as its discovery found them (also those found from `smo-url`)
 - `validate-config`: whether the rendered connector configuration is valid
 - `show-collection-statistics`, `show-subscription-status`: collection, notification, file and stream counters
 - `reconcile-alarms`: re-reads the full alarm list now
@@ -153,9 +153,9 @@ change only the connector's own trust store.
 - blocked `… must start with https://`: the connector talks only HTTPS
 - blocked `fault-subscribe needs TLS: …`: integrate `certificates`
 - waiting / maintenance: the connector is starting
-- active `certificate not trusted: …`: run `trust-producer-certificate` (see Deploy)
-- active `certificate changed or no longer trusted: …`: the system presents another certificate: compare its fingerprint, then trust it again
-- active `management system not reachable: ...`: no interface answers; `check-connectivity` says why
+- blocked `certificate not trusted: …`: run `trust-producer-certificate` (see Deploy)
+- blocked `certificate changed or no longer trusted: …`: the system presents another certificate: compare its fingerprint, then trust it again
+- blocked `management system not reachable: ...`: no interface answers (stopped, address, firewall); it clears by itself once the system answers; `check-connectivity` says why
 - active `degraded: <interfaces>`: those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why
 - active `N interface(s) available`: collecting
 - active `standby`: another unit is active (`ha-mode=kubernetes-lease`)

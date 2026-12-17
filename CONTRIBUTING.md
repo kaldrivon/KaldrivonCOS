@@ -62,5 +62,9 @@ promtool check rules alert-rules/smo-observability.rules && promtool test rules 
 Open an issue for anything larger than a fix, branch from `main`, one logical change per commit with an imperative
 subject line, and open a pull request against `main`. CI (`ci.yaml`) runs the connector tests, charm lint and unit
 tests, the dependency audit, the image build and the documentation checks; `integration.yaml` deploys the charm on a real Juju model
-when the charm, the connector or the image changes. Report security issues privately
+when the charm, the connector or the image changes.
+
+Pull requests are welcome here. The maintainers keep the development history in a separate repository and publish
+this one from it, so a merged pull request is applied there and comes back here with the next update, with you
+credited as co-author (`Co-authored-by:`). Report security issues privately
 ([SECURITY.md](SECURITY.md)).

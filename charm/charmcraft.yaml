@@ -244,7 +244,9 @@ actions:
     description: Run capability discovery now and show the result.
     additionalProperties: false
   show-enabled-interfaces:
-    description: Show which adapters are enabled by configuration.
+    description: >-
+      Show which standardized interfaces the connector uses, as found by its discovery (also those found from
+      smo-url), or from the configuration while the connector is not answering.
     additionalProperties: false
   validate-config:
     description: Validate the rendered connector configuration.

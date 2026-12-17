@@ -3,7 +3,7 @@
 #   1. build the connector rock (containers/rockcraft.yaml) and import it into MicroK8s as smo-observability:it
 #   2. start the synthetic test management system (tests/serve_mock_smo.py) over HTTPS on this host
 #   3. write the variables the tests read to $OUT/env  (source it, then: cd charm && tox -e integration)
-# Used by .github/workflows/integration.yaml and by spread (charmcraft test). Needs: rockcraft (snap), openssl,
+# Used by .github/workflows/integration.yaml (tox -e integration). Needs: rockcraft (snap), openssl,
 # python3-venv, sudo. Set SKIP_IMAGE=1 to reuse an image that is already imported.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)

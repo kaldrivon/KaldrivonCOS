@@ -14,6 +14,8 @@ import logging
 import os
 import re
 import socket
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -100,7 +102,6 @@ class SmoObservabilityCharm(ops.CharmBase):
             self.tls.on.certificate_available,
         ):
             self.framework.observe(ev, self._reconcile)
-        self.framework.observe(self.on.stop, self._on_stop)
         for name in (
             "check_connectivity",
             "discover_capabilities",
@@ -539,11 +540,6 @@ class SmoObservabilityCharm(ops.CharmBase):
             logger.debug("could not read the connector version: %s", type(e).__name__)
             return None
 
-    def _on_stop(self, _event) -> None:
-        # Pebble stops the service with SIGTERM and waits `kill-delay`; the connector deletes its own subscription
-        # and releases the lease on SIGTERM. Nothing else to do here.
-        pass
-
     def _on_collect_status(self, event: ops.CollectStatusEvent) -> None:
         for p in self._problems():
             event.add_status(ops.BlockedStatus(p))
@@ -579,19 +575,23 @@ class SmoObservabilityCharm(ops.CharmBase):
             if v.get("status")
             in ("unauthorized", "unreachable", "tls_error", "error", "invalid", "rate_limited", "unavailable")
         )
+        # Nothing is collected until someone acts (trust the new certificate, or bring the management system back):
+        # blocked, because it needs a human. Some interfaces failing while others work stays active ("degraded").
         if any(v.get("status") == "tls_error" for v in ifs.values()):
             if self._trusted_pem():
                 event.add_status(
-                    ops.ActiveStatus(
+                    ops.BlockedStatus(
                         "certificate changed or no longer trusted: compare the fingerprint, "
                         "then run the trust-producer-certificate action"
                     )
                 )
             else:
-                event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
+                event.add_status(
+                    ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action")
+                )
         if bad and not ok:
             event.add_status(
-                ops.ActiveStatus("management system not reachable: run the check-connectivity action for the reason")
+                ops.BlockedStatus("management system not reachable: run the check-connectivity action for the reason")
             )
         if bad:
             event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
@@ -599,15 +599,14 @@ class SmoObservabilityCharm(ops.CharmBase):
 
     # ------------------------------------------------------------------ workload queries
     def _http(self, path: str, method: str = "GET") -> str | None:
-        script = (
-            "import sys,urllib.request as u;"
-            f"r=u.Request('http://127.0.0.1:{HTTP_PORT}{path}',method='{method}');"
-            "print(u.urlopen(r,timeout=5).read().decode())"
-        )
+        # The charm and workload containers share the pod's network namespace, so the charm asks the connector's
+        # local HTTP endpoint directly (no exec into the workload). Never through a proxy: it is the same pod.
+        req = urllib.request.Request(f"http://127.0.0.1:{HTTP_PORT}{path}", method=method)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            out, _ = self.container.exec(["python3", "-c", script], timeout=15).wait_output()
-            return out
-        except PEBBLE_ERRORS as e:  # not answering yet, or restarting: callers report it as such
+            with opener.open(req, timeout=5) as r:
+                return r.read().decode()
+        except (urllib.error.URLError, OSError, ValueError) as e:  # not answering yet, or restarting
             logger.debug("connector did not answer %s %s: %s", method, path, type(e).__name__)
             return None
 
@@ -646,20 +645,38 @@ class SmoObservabilityCharm(ops.CharmBase):
             event.set_results({"result": self._cli("validate")})
 
     def _act_show_enabled_interfaces(self, event: ops.ActionEvent) -> None:
+        """What the connector actually uses: its discovery result (also for interfaces found from smo-url), or the
+        configuration when the connector is not answering."""
         cfg = self.render(False, bool(self._tls()[0]))
-        event.set_results(
-            {
-                "alarm-interface": cfg["fault"]["interface"],
-                "fault-mns": str(bool(cfg["source"].get("mns_root"))),
-                "tmf642": str(bool(cfg["source"].get("tmf642_base"))),
-                "auth": "oauth2-client-credentials" if cfg["source"].get("oauth2") else "static-token",
-                "fault-subscription": str(cfg["fault"]["subscribe"]),
-                "file-data-reporting": str(bool(cfg["source"].get("mns_root"))),
-                "tmf639": str(bool(cfg["source"].get("tmf639_base"))),
-                "ves": str(cfg["ves"]["enabled"]),
-                "intent-reports": str(len(cfg["intent"]["report_dns"])),
-            }
-        )
+        src = cfg["source"]
+        names = {
+            "fault-mns": ("3gpp-fault-mns", "mns_root"),
+            "file-data-reporting": ("3gpp-file-data-reporting-mns", "mns_root"),
+            "prov-mns": ("3gpp-prov-mns", "mns_root"),
+            "tmf642": ("tmf642-alarm-management", "tmf642_base"),
+            "tmf639": ("tmf639-resource-inventory", "tmf639_base"),
+        }
+        caps = self._capabilities()
+        ifs = (caps or {}).get("interfaces", {})
+        results = {
+            "alarm-interface": (caps or {}).get("alarm_interface") or cfg["fault"]["interface"],
+            "auth": "oauth2-client-credentials" if src.get("oauth2") else "static-token",
+            "fault-subscription": str(cfg["fault"]["subscribe"]),
+            "ves": str(cfg["ves"]["enabled"]),
+            "intent-reports": str(len(cfg["intent"]["report_dns"])),
+            "based-on": "connector discovery" if caps else "configuration only (connector not answering)",
+        }
+        for key, (iface, option) in names.items():
+            if caps:
+                status = ifs.get(iface, {}).get("status", "not_configured")
+                results[key] = "True" if status in ("supported", "listening") else f"False ({status})"
+            elif src.get(option):
+                results[key] = "True (configured, not checked yet)"
+            elif src.get("url"):
+                results[key] = "found from smo-url (not checked yet)"
+            else:
+                results[key] = "False"
+        event.set_results(results)
 
     def _metrics_lines(self, prefixes: tuple[str, ...]) -> str:
         out = self._http("/metrics") or ""

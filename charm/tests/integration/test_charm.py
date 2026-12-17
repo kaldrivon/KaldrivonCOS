@@ -130,8 +130,10 @@ def test_active_after_address_secret_and_certificate(juju: jubilant.Juju, peer: 
     uri = juju.add_secret("smo-credentials", {"token": peer.token})
     juju.grant_secret("smo-credentials", APP)
     juju.config(APP, {"smo-url": peer.url, "credentials-secret": str(uri)})
-    status = juju.wait(lambda s: jubilant.all_active(s, APP), error=jubilant.any_error)
-    assert "certificate not trusted" in message(status)  # TLS is verified; nothing is trusted by default
+    # TLS is verified and nothing is trusted by default: blocked until an operator confirms the certificate
+    juju.wait(
+        lambda s: jubilant.all_blocked(s, APP) and "certificate not trusted" in message(s), error=jubilant.any_error
+    )
 
     shown = juju.run(UNIT, "trust-producer-certificate").results
     assert shown["sha256-fingerprint"] == fingerprint(peer.ca_pem)  # the CA the system sent, compared out of band

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.6 — 2026-12-17
+
+From the Charmhub listing review:
+
+- Juju status is **blocked** (it needs a person) when the management system's certificate is not trusted, or has
+  changed, and when no interface answers. Some interfaces failing while others work stays active ("degraded").
+- `show-enabled-interfaces` reports what the connector actually uses, including interfaces found from `smo-url`
+  (before, with only `smo-url` set, it showed them as False).
+- The charm reads the connector's state over the pod network instead of running a command in the workload
+  container; an empty stop handler was removed.
+- CONTRIBUTING.md says how pull requests are handled.
+
 ## 0.1.5 — 2026-12-17
 
 - "No data" tiles are no longer coloured green; they stay neutral.

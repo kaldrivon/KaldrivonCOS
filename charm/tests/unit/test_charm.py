@@ -423,12 +423,67 @@ def _status_with_tls_error(tmp_path, monkeypatch, pinned: bool):
 
 def test_tls_error_with_a_stored_certificate_says_it_changed(tmp_path, monkeypatch):
     st = _status_with_tls_error(tmp_path, monkeypatch, pinned=True)
-    assert st.name == "active" and st.message.startswith("certificate changed or no longer trusted")
+    assert st.name == "blocked" and st.message.startswith("certificate changed or no longer trusted")
 
 
 def test_tls_error_without_a_stored_certificate_says_not_trusted(tmp_path, monkeypatch):
     st = _status_with_tls_error(tmp_path, monkeypatch, pinned=False)
-    assert st.message == "certificate not trusted: run the trust-producer-certificate action"
+    assert st == ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action")
+
+
+def test_every_interface_down_is_blocked_some_down_is_degraded(tmp_path, monkeypatch):
+    import charm as charm_mod
+
+    def status(ifs):
+        monkeypatch.setattr(
+            charm_mod.SmoObservabilityCharm, "_capabilities", lambda self: {"leader": True, "interfaces": ifs}
+        )
+        s = secret()
+        st = testing.State(
+            leader=True,
+            containers={_running(tmp_path)},
+            secrets={s},
+            config={"mns-root": "https://smo:8770/3GPPManagement", "credentials-secret": s.id},
+        )
+        return ctx().run(ctx().on.update_status(), st).unit_status
+
+    down = status({"3gpp-fault-mns": {"status": "unreachable"}, "tmf639-resource-inventory": {"status": "unreachable"}})
+    assert down.name == "blocked" and down.message.startswith("management system not reachable")
+    some = status({"3gpp-fault-mns": {"status": "unreachable"}, "tmf639-resource-inventory": {"status": "supported"}})
+    assert some == ops.ActiveStatus("degraded: 3gpp-fault-mns")
+
+
+def test_show_enabled_interfaces_uses_discovery(tmp_path, monkeypatch):
+    import charm as charm_mod
+
+    caps = {
+        "leader": True,
+        "interfaces": {
+            "3gpp-fault-mns": {"status": "supported"},
+            "tmf639-resource-inventory": {"status": "supported"},
+            "tmf642-alarm-management": {"status": "not_offered"},
+        },
+    }
+    monkeypatch.setattr(charm_mod.SmoObservabilityCharm, "_capabilities", lambda self: caps)
+    c = ctx()
+    c.run(
+        c.on.action("show-enabled-interfaces"),
+        testing.State(containers={container(tmp_path)}, config={"smo-url": "https://smo:8770"}),
+    )
+    r = results(c)
+    assert r["based-on"] == "connector discovery"
+    assert r["fault-mns"] == "True" and r["tmf639"] == "True" and r["tmf642"] == "False (not_offered)"
+
+
+def test_show_enabled_interfaces_smo_url_only_without_connector(tmp_path):
+    c = ctx()
+    c.run(
+        c.on.action("show-enabled-interfaces"),
+        testing.State(containers={container(tmp_path)}, config={"smo-url": "https://smo:8770"}),
+    )
+    r = results(c)
+    assert r["based-on"].startswith("configuration only")
+    assert r["fault-mns"] == "found from smo-url (not checked yet)"
 
 
 # ------------------------------------------------------------------------------------- proxy and secret redaction
