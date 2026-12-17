@@ -90,7 +90,7 @@
     {
       "type": "stat",
       "title": "Connection",
-      "description": "CONNECTED when at least one standardized interface of the management system answered the connector's last request. While DOWN, the figures below are the last ones read and do not change; dashboard 20 shows which interface fails.",
+      "description": "CONNECTED when at least one standardized interface of the management system answered the connector's last request. While DOWN, the figures below are the last ones read and do not change; dashboard 20 shows which interface fails. The tiles on this dashboard show the current value; 'No data' means the connector has nothing current to report.",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -106,7 +106,9 @@
         {
           "expr": "max by (source) (smo_interface_up{source=~\"$source\"})",
           "legendFormat": "{{source}}",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -163,9 +165,11 @@
       },
       "targets": [
         {
-          "expr": "time() - max by (source) (smo_interface_last_success_timestamp_seconds{source=~\"$source\"})",
+          "expr": "time() - max by (source) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~\"$source\"}[7d]))",
           "legendFormat": "{{source}}",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -243,7 +247,9 @@
         {
           "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"CRITICAL\"})",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -275,7 +281,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "reduceOptions": {
           "calcs": [
             "last"
@@ -302,7 +308,9 @@
         {
           "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"MAJOR\"})",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -334,7 +342,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "reduceOptions": {
           "calcs": [
             "last"
@@ -361,7 +369,9 @@
         {
           "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"MINOR\"})",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -393,7 +403,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "reduceOptions": {
           "calcs": [
             "last"
@@ -420,7 +430,9 @@
         {
           "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"WARNING\"})",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -452,7 +464,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "reduceOptions": {
           "calcs": [
             "last"
@@ -492,7 +504,9 @@
         {
           "expr": "count(smo_managed_element_info{source=~\"$source\"})",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -525,9 +539,11 @@
       },
       "targets": [
         {
-          "expr": "count(smo_managed_element_operational_state{source=~\"$source\"} == 0) or vector(0)",
+          "expr": "count(smo_managed_element_operational_state{source=~\"$source\"} == 0) or (count(smo_managed_element_info{source=~\"$source\"}) * 0)",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -576,9 +592,11 @@
       },
       "targets": [
         {
-          "expr": "count(smo_intent_fulfilled{source=~\"$source\"} == 0) or vector(0)",
+          "expr": "count(smo_intent_fulfilled{source=~\"$source\"} == 0) or (count(smo_intent_fulfilled{source=~\"$source\"}) * 0)",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -627,9 +645,11 @@
       },
       "targets": [
         {
-          "expr": "time() - max(smo_alarm_last_reconcile_timestamp_seconds{source=~\"$source\"})",
+          "expr": "time() - max(max_over_time(smo_alarm_last_reconcile_timestamp_seconds{source=~\"$source\"}[7d]))",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

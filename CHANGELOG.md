@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-17
+
+- Dashboard 01 tiles show current values: after a restart while the management system cannot be reached they show
+  "No data" instead of the last values from before. "Last successful contact" and the data-age tiles look back up
+  to 7 days, so they stay correct across restarts.
+- Juju status says `management system not reachable` when no interface answers.
+
 ## 0.1.3 — 2026-12-17
 
 - Fixed: when the management system's host silently dropped connections, the connector took over a minute to start,

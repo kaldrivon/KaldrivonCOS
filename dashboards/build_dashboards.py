@@ -136,7 +136,9 @@ FRESH = [{"color": "green", "value": None}, {"color": "orange", "value": 600}, {
 
 
 def freshness_panel(d: D, title: str, metric: str, w=6):
-    d.panel("stat", title, [q(f"time() - max({metric}{{source=~\"$source\"}})")], w=w, h=4, unit="s",
+    # instant query over the last 7 days: the real age, also after a restart, and "No data" only when nothing came
+    d.panel("stat", title, [inst_series(f"time() - max(max_over_time({metric}{{source=~\"$source\"}}[7d]))")],
+            w=w, h=4, unit="s",
             thresholds=FRESH, description="Seconds since the connector last received this data. Orange after 10 "
             "minutes, red after 30 (example thresholds; set them to your collection intervals).",
             options={"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
@@ -149,7 +151,7 @@ def overview() -> D:
           "the connector's view of interface reachability. Missing data is shown as 'No data', never as healthy.",
           DS_VARS + [SOURCE])
     d.row("Management system")
-    d.panel("stat", "Connection", [q('max by (source) (smo_interface_up{source=~"$source"})', "{{source}}")],
+    d.panel("stat", "Connection", [inst_series('max by (source) (smo_interface_up{source=~"$source"})', "{{source}}")],
             w=12, h=4, field_extra={"mappings": [{"type": "value", "options": {
                 "1": {"text": "CONNECTED", "color": "green"},
                 "0": {"text": "DOWN: no interface answers", "color": "red"}}}]},
@@ -157,10 +159,11 @@ def overview() -> D:
                      "reduceOptions": {"calcs": ["last"]}},
             description="CONNECTED when at least one standardized interface of the management system answered the "
             "connector's last request. While DOWN, the figures below are the last ones read and do not change; "
-            "dashboard 20 shows which interface fails.")
-    d.panel("stat", "Last successful contact", [q('time() - max by (source) '
-                                                   '(smo_interface_last_success_timestamp_seconds{source=~"$source"})',
-                                                   "{{source}}")],
+            "dashboard 20 shows which interface fails. The tiles on this dashboard show the current value; 'No data' "
+            "means the connector has nothing current to report.")
+    d.panel("stat", "Last successful contact", [inst_series('time() - max by (source) (max_over_time('
+                                                             'smo_interface_last_success_timestamp_seconds'
+                                                             '{source=~"$source"}[7d]))', "{{source}}")],
             w=12, h=4, unit="s", thresholds=FRESH,
             options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
                      "reduceOptions": {"calcs": ["last"]}},
@@ -169,18 +172,18 @@ def overview() -> D:
             "last started.")
     d.row("Faults")
     for s, c in SEV[:4]:
-        d.panel("stat", f"{s.title()} alarms", [q(f'sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
+        d.panel("stat", f"{s.title()} alarms", [inst_series(f'sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
                 w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": c, "value": 1}],
-                options={"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["last"]}},
+                options={"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["last"]}},
                 description=f"Active alarms with perceivedSeverity {s}, as last read. While Connection is DOWN this "
                 "is the count from before the connection was lost.")
     d.row("Network")
-    d.panel("stat", "Managed elements", [q('count(smo_managed_element_info{source=~"$source"})')], w=6, h=4,
+    d.panel("stat", "Managed elements", [inst_series('count(smo_managed_element_info{source=~"$source"})')], w=6, h=4,
             description="Network functions known from standardized inventory.")
-    d.panel("stat", "Operationally disabled", [q('count(smo_managed_element_operational_state{source=~"$source"} == 0) or vector(0)')],
+    d.panel("stat", "Operationally disabled", [inst_series('count(smo_managed_element_operational_state{source=~"$source"} == 0) or (count(smo_managed_element_info{source=~"$source"}) * 0)')],
             w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
             description="Managed elements whose standardized operational state is disabled.")
-    d.panel("stat", "Intents not fulfilled", [q('count(smo_intent_fulfilled{source=~"$source"} == 0) or vector(0)')],
+    d.panel("stat", "Intents not fulfilled", [inst_series('count(smo_intent_fulfilled{source=~"$source"} == 0) or (count(smo_intent_fulfilled{source=~"$source"}) * 0)')],
             w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
             description="Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports).")
     freshness_panel(d, "Alarm data age", "smo_alarm_last_reconcile_timestamp_seconds")

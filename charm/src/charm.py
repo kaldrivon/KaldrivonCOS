@@ -589,6 +589,10 @@ class SmoObservabilityCharm(ops.CharmBase):
                 )
             else:
                 event.add_status(ops.ActiveStatus("certificate not trusted: run the trust-producer-certificate action"))
+        if bad and not ok:
+            event.add_status(
+                ops.ActiveStatus("management system not reachable: run the check-connectivity action for the reason")
+            )
         if bad:
             event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
         event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))

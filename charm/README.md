@@ -155,6 +155,7 @@ change only the connector's own trust store.
 - waiting / maintenance: the connector is starting
 - active `certificate not trusted: …`: run `trust-producer-certificate` (see Deploy)
 - active `certificate changed or no longer trusted: …`: the system presents another certificate: compare its fingerprint, then trust it again
+- active `management system not reachable: ...`: no interface answers; `check-connectivity` says why
 - active `degraded: <interfaces>`: those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why
 - active `N interface(s) available`: collecting
 - active `standby`: another unit is active (`ha-mode=kubernetes-lease`)

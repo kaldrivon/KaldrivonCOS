@@ -192,9 +192,11 @@
       },
       "targets": [
         {
-          "expr": "time() - max(smo_inventory_last_sync_timestamp_seconds{source=~\"$source\"})",
+          "expr": "time() - max(max_over_time(smo_inventory_last_sync_timestamp_seconds{source=~\"$source\"}[7d]))",
           "legendFormat": "",
-          "range": true,
+          "instant": true,
+          "range": false,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
