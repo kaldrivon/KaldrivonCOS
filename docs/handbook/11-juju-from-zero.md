@@ -33,9 +33,9 @@ project uses Juju on Kubernetes only.
 | cloud | somewhere Juju can create things | `ck8s`, the Canonical Kubernetes cluster in the VM |
 | controller | Juju's own management service, running inside the cloud | `lab` |
 | model | a workspace; on Kubernetes it is a namespace | `cos` (COS Lite), `smo` (the connector) |
-| charm | the packaged operator code | `kaldrivon-smo-observability-k8s` on Charmhub |
-| application | a deployed charm plus its configuration | `kaldrivon-smo-observability-k8s`, `smo-ca` |
-| unit | one running instance (one pod) | `kaldrivon-smo-observability-k8s/0` |
+| charm | the packaged operator code | `smo-observability-k8s` on Charmhub |
+| application | a deployed charm plus its configuration | `smo-observability-k8s`, `smo-ca` |
+| unit | one running instance (one pod) | `smo-observability-k8s/0` |
 | leader | the one unit Juju picks to make application-wide decisions | marked `*` in `juju status` |
 | revision | a numbered upload of a charm to Charmhub | 10 (December 2026) |
 | channel | a track plus a risk level, pointing at one revision | `latest/edge`, `latest/beta` |
@@ -93,7 +93,7 @@ relations (11.10) connect them.
 ## 11.5 Deploying a charm
 
 ```bash
-juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/edge --trust
 ```
 
 - **`--channel`** picks the risk level. `edge` gets every build, `beta` builds that passed a lab test, `stable`
@@ -119,10 +119,10 @@ loki-logging        active  lab    admin/cos.loki-logging
 prometheus-scrape   active  lab    admin/cos.prometheus-scrape
 
 App                              Version  Status  Scale  Charm                            Channel      Rev  Address         Exposed  Message
-kaldrivon-smo-observability-k8s  0.1.0    active      1  kaldrivon-smo-observability-k8s  latest/edge   10  10.152.183.123  no       5 interface(s) available
+smo-observability-k8s  0.1.0    active      1  smo-observability-k8s  latest/edge   10  10.152.183.123  no       5 interface(s) available
 
 Unit                                Workload  Agent  Address     Ports  Message
-kaldrivon-smo-observability-k8s/0*  active    idle   10.1.0.105         5 interface(s) available
+smo-observability-k8s/0*  active    idle   10.1.0.105         5 interface(s) available
 ```
 
 Read it top to bottom:
@@ -165,15 +165,15 @@ The connector's own messages:
 
 Useful variations: `juju status --relations` adds the relation table; `juju status --watch 5s` refreshes every five
 seconds (Ctrl+C to leave); `juju status --format=yaml` shows everything, including the exact charm and resource
-revisions; `juju show-unit kaldrivon-smo-observability-k8s/0` shows one unit's relations and their data.
+revisions; `juju show-unit smo-observability-k8s/0` shows one unit's relations and their data.
 
 ## 11.7 Configuration
 
 ```bash
-juju config kaldrivon-smo-observability-k8s                      # every option with description and value
-juju config kaldrivon-smo-observability-k8s smo-url              # one value
-juju config kaldrivon-smo-observability-k8s smo-url=https://192.168.138.226:8770 source-id=smo
-juju config kaldrivon-smo-observability-k8s --reset log-level    # back to the default
+juju config smo-observability-k8s                      # every option with description and value
+juju config smo-observability-k8s smo-url              # one value
+juju config smo-observability-k8s smo-url=https://192.168.138.226:8770 source-id=smo
+juju config smo-observability-k8s --reset log-level    # back to the default
 ```
 
 Each change fires the `config-changed` hook. The charm renders a new configuration file for the connector, checks it,
@@ -191,8 +191,8 @@ and in support dumps. Juju secrets are encrypted in the controller and handed on
 
 ```bash
 juju add-secret smo-credentials token#file=$HOME/token.txt     # prints secret:<id>
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s credentials-secret=secret:<id>
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s credentials-secret=secret:<id>
 rm $HOME/token.txt
 ```
 
@@ -212,9 +212,9 @@ re-renders and restarts. `juju secrets` lists them; `juju show-secret smo-creden
 ## 11.9 Relations
 
 ```bash
-juju integrate kaldrivon-smo-observability-k8s:certificates smo-ca:certificates
+juju integrate smo-observability-k8s:certificates smo-ca:certificates
 juju status --relations
-juju remove-relation kaldrivon-smo-observability-k8s smo-ca
+juju remove-relation smo-observability-k8s smo-ca
 ```
 
 When two endpoints are integrated, both charms get `relation-joined` and `relation-changed` events and exchange data
@@ -240,7 +240,7 @@ COS lives in model `cos`, the connector in `smo`. A relation across models needs
 juju offer cos.prometheus:metrics-endpoint prometheus-scrape   # done by COS's Terraform module already
 juju offers -m cos                                             # what model cos publishes
 juju find-offers --interface prometheus_scrape                 # search the whole controller by interface
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape
 ```
 
 The COS Lite Terraform module creates its offers itself, but their names have changed between COS versions. The lab
@@ -255,9 +255,9 @@ After integration the offers appear under **SAAS** in `juju status -m smo` (11.6
 Actions are the operator's tools. They run on a unit and return results:
 
 ```bash
-juju actions kaldrivon-smo-observability-k8s                   # list with descriptions
-juju run kaldrivon-smo-observability-k8s/0 check-connectivity
-juju run kaldrivon-smo-observability-k8s/leader show-collection-statistics
+juju actions smo-observability-k8s                   # list with descriptions
+juju run smo-observability-k8s/0 check-connectivity
+juju run smo-observability-k8s/leader show-collection-statistics
 ```
 
 `/leader` runs on whichever unit is leader, which matters in HA mode. The connector's actions:
@@ -279,7 +279,7 @@ A real result from the lab, revision 10, taken at 09:54 on 2026-12-16 after the 
 
 ```text
 Running operation 31 with 1 task
-  - task 32 on unit-kaldrivon-smo-observability-k8s-0
+  - task 32 on unit-smo-observability-k8s-0
 
 Waiting for task 32...
 result: |-
@@ -317,8 +317,8 @@ Every change reaches the charm as a hook. The ones you will see for this charm: 
 refresh) and `update-status` (every five minutes by default).
 
 ```bash
-juju debug-log --include kaldrivon-smo-observability-k8s/0 --replay | tail -50
-juju debug-log --include kaldrivon-smo-observability-k8s/0 --level WARNING
+juju debug-log --include smo-observability-k8s/0 --replay | tail -50
+juju debug-log --include smo-observability-k8s/0 --level WARNING
 ```
 
 `--replay` starts from the beginning instead of from now; `--include` limits it to one unit; `--level` hides the
@@ -326,7 +326,7 @@ chatter. The debug log shows the **charm's** log (hooks, decisions). The **conne
 PM file parsed, stream connected) are workload logs: read them in Loki (chapter 17) or with Pebble (chapter 13):
 
 ```bash
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs -n 500
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble logs -n 500
 ```
 
 A real line from that command in the lab:
@@ -341,7 +341,7 @@ Quoting through `juju ssh` deserves a warning. The command after the unit name i
 container, so brackets and quotes are interpreted twice. This failed in the lab:
 
 ```text
-ubuntu@cos-lab:~$ juju ssh --container connector kaldrivon-smo-observability-k8s/0 python3 -c "import urllib.request;print('\n'.join(l for l in urllib.request.urlopen('http://localhost:8080/metrics').read().decode().splitlines() if l.startswith('smo_stream')))"
+ubuntu@cos-lab:~$ juju ssh --container connector smo-observability-k8s/0 python3 -c "import urllib.request;print('\n'.join(l for l in urllib.request.urlopen('http://localhost:8080/metrics').read().decode().splitlines() if l.startswith('smo_stream')))"
 sh: 1: Syntax error: word unexpected (expecting ")")
 ERROR command terminated with exit code 2
 ```
@@ -349,7 +349,7 @@ ERROR command terminated with exit code 2
 The fix is to put the whole remote command in one pair of double quotes and do the filtering locally:
 
 ```bash
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 "python3 -c 'import urllib.request as u;print(u.urlopen(\"http://localhost:8080/metrics\").read().decode())'" | grep ^smo_stream
+juju ssh --container connector smo-observability-k8s/0 "python3 -c 'import urllib.request as u;print(u.urlopen(\"http://localhost:8080/metrics\").read().decode())'" | grep ^smo_stream
 ```
 
 Or, simpler, use the action that exists for it (`show-collection-statistics`).
@@ -364,7 +364,7 @@ lost its executable bit when it was committed. The procedure that applies to eve
 1. Read the log: `juju debug-log --include <unit> --replay | grep -B5 -A20 Traceback`.
 2. Fix the cause. Here that meant a new charm revision (`chmod +x` in Git, plus a CI check so it cannot come back),
    then `juju refresh ... --force-units`, which refreshes a unit even while it is in error.
-3. Tell Juju to try again: `juju resolve kaldrivon-smo-observability-k8s/0`. Without `--no-retry` the failed hook
+3. Tell Juju to try again: `juju resolve smo-observability-k8s/0`. Without `--no-retry` the failed hook
    runs again.
 
 Do not use `juju resolve --no-retry` to make an error go away without understanding it; the charm then continues from
@@ -373,9 +373,9 @@ a state its author did not expect.
 ## 11.14 Upgrades and rollback
 
 ```bash
-juju refresh kaldrivon-smo-observability-k8s                         # newest revision in the current channel
-juju refresh kaldrivon-smo-observability-k8s --channel=latest/beta   # switch channel
-juju refresh kaldrivon-smo-observability-k8s --revision=9            # a specific revision (rollback)
+juju refresh smo-observability-k8s                         # newest revision in the current channel
+juju refresh smo-observability-k8s --channel=latest/beta   # switch channel
+juju refresh smo-observability-k8s --revision=9            # a specific revision (rollback)
 ```
 
 The charm code and the `connector-image` resource move together: each charm revision is released with the image
@@ -387,8 +387,8 @@ from 5dfe896 that happens for the next period with no data lost (chapter 24).
 ## 11.15 Removing things
 
 ```bash
-juju remove-relation kaldrivon-smo-observability-k8s admin/cos.loki-logging
-juju remove-application kaldrivon-smo-observability-k8s
+juju remove-relation smo-observability-k8s admin/cos.loki-logging
+juju remove-application smo-observability-k8s
 juju remove-saas loki-logging                                  # the consumed offer, if nothing uses it
 juju destroy-model smo --destroy-storage                       # the whole model, asks for confirmation
 ```
@@ -413,6 +413,6 @@ stream units grow; interfaces stay. 5. `config-changed`. 6. `Rev`, and briefly t
 ## 11.17 Sources
 
 - Juju documentation: https://documentation.ubuntu.com/juju/
-- Charmhub: https://charmhub.io/kaldrivon-smo-observability-k8s
+- Charmhub: https://charmhub.io/smo-observability-k8s
 - `docs/JUJU-DEPLOYMENT.md`, `deployment/lab/install-lab.sh` in this repository
 - Lab evidence: `tests/interoperability/evidence/2026-12-15-windows-lab-rev8.md`

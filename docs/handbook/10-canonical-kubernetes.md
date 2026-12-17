@@ -69,8 +69,8 @@ The lab script wraps it in a small function, `kc`, so that the same script also 
 sudo k8s kubectl get nodes -o wide            # the node and its address
 sudo k8s kubectl get pods -A                  # every pod in every namespace
 sudo k8s kubectl get svc -A                   # every Service, with ClusterIP / NodePort / external IP
-sudo k8s kubectl -n smo describe pod kaldrivon-smo-observability-k8s-0
-sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=50
+sudo k8s kubectl -n smo describe pod smo-observability-k8s-0
+sudo k8s kubectl -n smo logs smo-observability-k8s-0 -c connector --tail=50
 sudo k8s kubectl get events -A --sort-by=.lastTimestamp | tail -20
 ```
 

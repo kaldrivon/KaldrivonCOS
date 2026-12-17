@@ -40,7 +40,10 @@ for arg in "$@"; do
   esac
 done
 
-APP=kaldrivon-smo-observability-k8s
+CHARM=smo-observability-k8s
+OLD_CHARM=kaldrivon-smo-observability-k8s   # the charm's name until 2026-12-16; installations from before keep this application name
+APP=${APP:-$CHARM}
+if juju status -m "lab:${SMO_MODEL:-smo}" --format=json 2>/dev/null | grep -q "\"$OLD_CHARM\""; then APP=$OLD_CHARM; fi
 JUJU_CHANNEL=${JUJU_CHANNEL:-3.6/stable}
 CONNECTOR_CHANNEL=${CONNECTOR_CHANNEL:-latest/edge}
 SMO_MODEL=${SMO_MODEL:-smo}
@@ -227,7 +230,14 @@ juju models --format=json | grep -q "\"short-name\": *\"$SMO_MODEL\"" || juju ad
 juju switch "$CONTROLLER:$SMO_MODEL" >/dev/null
 if ! juju status --format=json | grep -q "\"$APP\""; then
   say "Deploying the connector from Charmhub ($CONNECTOR_CHANNEL)"
-  juju deploy "$APP" --channel="$CONNECTOR_CHANNEL" --trust
+  juju deploy "$CHARM" "$APP" --channel="$CONNECTOR_CHANNEL" --trust
+else
+  cur=$(juju status --format=json | python3 -c 'import json,sys;print(json.load(sys.stdin)["applications"][sys.argv[1]].get("charm-name",""))' "$APP")
+  if [ "$cur" = "$OLD_CHARM" ]; then
+    say "Switching $APP to the renamed charm $CHARM (same charm, new name)"
+    juju refresh "$APP" --switch "$CHARM" --channel="$CONNECTOR_CHANNEL" \
+      || echo "warning: could not switch to $CHARM ($CHARM not on Charmhub yet?); $APP keeps running $OLD_CHARM"
+  fi
 fi
 if ! juju show-secret smo-credentials >/dev/null 2>&1; then
   # the juju snap cannot read /tmp (private to each snap) or hidden files: use a plain file in $HOME

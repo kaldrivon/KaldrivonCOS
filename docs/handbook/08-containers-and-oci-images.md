@@ -92,7 +92,7 @@ container runtime (containerd) pulls the layers from Charmhub's registry. You ne
 To see which image a pod runs:
 
 ```bash
-sudo k8s kubectl -n smo get pod kaldrivon-smo-observability-k8s-0 -o jsonpath='{.spec.containers[*].image}'
+sudo k8s kubectl -n smo get pod smo-observability-k8s-0 -o jsonpath='{.spec.containers[*].image}'
 ```
 
 It prints one image per container: Juju's own image for the `charm` container and the Charmhub reference of

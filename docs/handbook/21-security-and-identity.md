@@ -142,8 +142,8 @@ attacker would sit. The fingerprint comparison is what turns "first use" into "v
 
 ```bash
 juju add-secret smo-credentials token=<TOKEN>                # or client-secret=<...> for OAuth, ves-password=<...>
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s credentials-secret=<secret URI>
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s credentials-secret=<secret URI>
 ```
 
 The charm reads the secret, writes each value to `/etc/smo-observability/secrets/<key>` in the workload container

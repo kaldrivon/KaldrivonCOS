@@ -35,14 +35,14 @@ Stop at the first layer that fails. Most problems are at layer 2 (network, certi
 | Rotate the SMO token | `juju update-secret smo-credentials token=<new>` | no `smo_authentication_failures_total` increase |
 | SMO certificate renewed (new self-signed) | `trust-producer-certificate`, compare fingerprint, confirm | status leaves "certificate not trusted" |
 | SMO certificate from a CA | nothing, if the CA is trusted (`trusted-ca` or the stored CA) | `smo_certificate_expiry_timestamp_seconds` |
-| Upgrade the connector | `juju refresh kaldrivon-smo-observability-k8s --channel=<channel>` | `smo_connector_info{version}`, status active |
+| Upgrade the connector | `juju refresh smo-observability-k8s --channel=<channel>` | `smo_connector_info{version}`, status active |
 | Roll back | `juju refresh ... --revision=<previous>` | same |
 | SMO upgraded | `check-connectivity`; new certificate? new MnS version in the path (`mns-version`)? | statuses, `source.resolved` event |
 | Add a second SMO | deploy a second application with its own `source-id`, secret and `smo-url` | `source` variable in dashboards |
 | Turn on HA | `juju config ... ha-mode=kubernetes-lease`; `juju add-unit ...` (deployed with `--trust`) | exactly one `smo_leader == 1` |
 | Turn on notifications | lab: `bash install-lab.sh --notifications`; by hand: TLS relation, a reachable port, `callback-base-url`, `fault-subscribe=true` (`docs/JUJU-DEPLOYMENT.md`) | `smo_subscription_active == 1`, `result="accepted"` growing |
 | COS ingress switched to HTTPS | give the connector COS's CA: `receive-ca-cert` relation (chapter 17) | Loki panels keep data; no `Cannot flush` lines in the container log |
-| Promote a tested revision | GitHub Actions > `promote` (revision, resource revision, channel) | `juju info kaldrivon-smo-observability-k8s` shows it in the channel |
+| Promote a tested revision | GitHub Actions > `promote` (revision, resource revision, channel) | `juju info smo-observability-k8s` shows it in the channel |
 
 ## 24.3 Reading notification quality
 
@@ -81,8 +81,8 @@ platform team and network alerts to the NOC in Alertmanager, and silence during 
 
 ```bash
 juju status -m smo --relations > status.txt
-juju run kaldrivon-smo-observability-k8s/0 diagnostic-report > report.txt     # no secrets: paths only
-juju debug-log -m smo --replay --include kaldrivon-smo-observability-k8s > debug.txt
+juju run smo-observability-k8s/0 diagnostic-report > report.txt     # no secrets: paths only
+juju debug-log -m smo --replay --include smo-observability-k8s > debug.txt
 ```
 
 The diagnostic report contains the rendered configuration (with secret file paths, never values), capabilities and

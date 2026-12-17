@@ -1,6 +1,7 @@
 # Kaldrivon SMO Observability for COS 0.1.0 — Release Notes
 
-First release. Charm `kaldrivon-smo-observability-k8s` on Charmhub, revision 20 (image resource revision 19). License: Apache 2.0.
+First release. Charm `smo-observability-k8s` on Charmhub. Revisions up to 20 were published under the earlier name
+`kaldrivon-smo-observability-k8s` (same charm; see the user guide to switch). License: Apache 2.0.
 
 ## In this release
 

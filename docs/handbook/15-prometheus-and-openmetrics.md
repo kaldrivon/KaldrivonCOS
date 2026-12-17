@@ -46,7 +46,7 @@ smo_pm_series_dropped{source="smo"} 0.0
 ```
 
 Under Juju, COS's Prometheus adds the Juju topology to each of these when it scrapes (`juju_model="smo"`,
-`juju_application="kaldrivon-smo-observability-k8s"`, `juju_unit=...`), so the same metric from two models never
+`juju_application="smo-observability-k8s"`, `juju_unit=...`), so the same metric from two models never
 mixes.
 
 The full list, with types and labels, is generated from the code into `docs/METRICS-CATALOG.md`. Groups:

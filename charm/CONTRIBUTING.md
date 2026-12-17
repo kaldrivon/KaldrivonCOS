@@ -1,6 +1,6 @@
 # Contributing to the charm
 
-This is the guide for `charm/` (the Juju charm `kaldrivon-smo-observability-k8s`). The project-wide rules (standards
+This is the guide for `charm/` (the Juju charm `smo-observability-k8s`). The project-wide rules (standards
 only, read-only, no fake data, documentation with every change, nothing internal in what operators see) and the
 connector's own development are in the repository's [CONTRIBUTING.md](../CONTRIBUTING.md); they apply here too.
 

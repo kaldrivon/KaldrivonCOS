@@ -95,10 +95,10 @@ Total on the user's laptop: 30-45 minutes for the first run, a few minutes for a
 | Kubernetes | `sudo k8s status` | ready, features enabled | ready |
 | COS | `juju status -m cos` | all units active/idle | active |
 | Connector | `juju status -m smo` | active, "N interface(s) available" | active, "5 interface(s) available", revision 10 |
-| SMO interfaces | `juju run kaldrivon-smo-observability-k8s/0 check-connectivity` | `supported` per offered interface | fault, file data reporting, TMF642, TMF639 supported; ProvMnS supported after first read |
+| SMO interfaces | `juju run smo-observability-k8s/0 check-connectivity` | `supported` per offered interface | fault, file data reporting, TMF642, TMF639 supported; ProvMnS supported after first read |
 | Metrics | Grafana Explore: `smo_interface_up` | 1 per interface | 1 for four interfaces |
 | Dashboards | Grafana > Dashboards | the nine SMO dashboards (01, 02, 03, 04, 06, 08, 15, 19, 20; 21 when `cross-domain-dashboard` is on) | present; data in 02, 03, 04; 08 has no places (MiniSMO's inventory carries no coordinates) |
-| Logs | Grafana Explore, Loki: `{juju_application="kaldrivon-smo-observability-k8s"} \| json` | `source.resolved`, `alarm.*` events | events present |
+| Logs | Grafana Explore, Loki: `{juju_application="smo-observability-k8s"} \| json` | `source.resolved`, `alarm.*` events | events present |
 | Alarms | dashboard 02 | per-severity counts equal MiniSMO's active list | 3 critical, 3 major, 1 minor (revision 10) |
 | PM files | `show-collection-statistics` | `smo_pm_files_total{result="parsed"}` growing | 26 parsed, 265 series |
 | PM stream | `show-collection-statistics` | `smo_stream_connections` 1, `smo_stream_units_total` growing | 1 connection, 11 info + 11 data units |

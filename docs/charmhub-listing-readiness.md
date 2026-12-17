@@ -1,6 +1,6 @@
 # Charmhub public listing readiness
 
-Charm `kaldrivon-smo-observability-k8s`, directory `charm/`, repository <https://github.com/kaldrivon/KaldrivonCOS>.
+Charm `smo-observability-k8s` (until 2026-12-16 `kaldrivon-smo-observability-k8s`), directory `charm/`, repository <https://github.com/kaldrivon/KaldrivonCOS>.
 Assessed 2026-12-16 against Canonical's listing criteria
 (<https://canonical.com/juju/docs/ops/latest/howto/make-your-charm-discoverable/>) and the self-review tool
 `canonical/charmhub-listing-review`.
@@ -34,9 +34,9 @@ How the tool decides, from its source (this explains the 9 failures):
 
 | | Count | Items |
 |---|---|---|
-| PASS | 25 | A07, A09, A10, M03, M06–M23, M25–M27 |
+| PASS | 26 | A01, A07, A09, A10, M03, M06–M23, M25–M27 |
 | UNVERIFIED | 7 | A02, A03, A04, A05, A08 (all blocked only by the private repository), M04 (implemented, switched off), M05 (tests written; first runs incomplete, see "Integration run") |
-| MANUAL REVIEW | 4 | A01, A06, M01, M02 |
+| MANUAL REVIEW | 3 | A06, M01, M02 |
 | NOT APPLICABLE | 1 | M24 |
 | FAIL | 0 | |
 
@@ -48,7 +48,7 @@ the icon check; A02 and A08 still depend on the GitHub URLs answering.
 
 | ID | Requirement | Original | Now | Changes | Evidence | Tests | Remaining | Reviewer justification |
 |---|---|---|---|---|---|---|---|---|
-| A01 | Charm name: `<workload>[-<function>][-k8s]`, ASCII lowercase, no `charm`/`operator`, **no organisation or publisher name** | PASS | MANUAL REVIEW | none (not renamed: needs approval) | `charm/charmcraft.yaml` `name` | tool rule reproduced: passes | Decide on the publisher prefix (below) | The automated rule passes. The documented human rule forbids an organisation or publisher name, and `kaldrivon` is the publisher. The workload is named "Kaldrivon SMO Observability Connector", so the argument is that the prefix is part of the product name; a reviewer may still ask for e.g. `smo-observability-k8s`. Charmhub cannot rename a charm: that means registering a new name and moving users. `-k8s` is justified: a machine charm of the connector is possible (it also runs as a plain service). |
+| A01 | Charm name: `<workload>[-<function>][-k8s]`, ASCII lowercase, no `charm`/`operator`, **no organisation or publisher name** | PASS | PASS | Renamed `kaldrivon-smo-observability-k8s` → `smo-observability-k8s` everywhere (charm, workflows, installer, docs, handbook, release pack). Title stays "Kaldrivon SMO Observability Connector" (display name, not the charm name). Existing applications switch in place (`juju refresh <app> --switch smo-observability-k8s`); the installer does it; dashboard 19 matches both names | `charm/charmcraft.yaml`, `deployment/lab/install-lab.sh`, `charm/README.md` "Installations from before the rename" | tool rule reproduced: passes; human rule: workload `smo-observability`, `-k8s` suffix, no publisher | Register the name on Charmhub and release the first revision under it (below). The switch with `--switch` is not yet tested on a live model | `-k8s` is justified: a machine charm of the connector is possible (it also runs as a plain service). The old name keeps its revisions; it is not deleted. |
 | A02 | Metadata: name, title, summary, description not defaults; links documentation, issues, source, website reachable; contact | FAIL | UNVERIFIED | `links` now: documentation `…/blob/main/charm/README.md` (charm documentation), issues `…/issues`, source `…KaldrivonCOS`, website `https://kaldrivon.com` (the publisher), contact `…/issues` | `charm/charmcraft.yaml` | static check: all fields present and not defaults; `https://kaldrivon.com` answers | The three GitHub links answer 404 until the repository is public. Links reach Charmhub with the next uploaded revision. | No invented URLs: the source and issue tracker are GitHub; the publisher's site has no charm page, so it is only `website`. There is no public contact address; the issue tracker is the contact. |
 | A03 | Contribution guidelines | FAIL | UNVERIFIED (local mode: PASS) | `charm/CONTRIBUTING.md` (charm: setup, tox commands, conventions, build, integration tests, libraries, proposing changes); root `CONTRIBUTING.md` gained development setup, conventions, building, proposing changes | `charm/CONTRIBUTING.md`, `CONTRIBUTING.md` | file present where the tool looks in local mode | Remote mode: repository must be public | Two files, no duplication: the charm guide covers the charm and refers to the root guide for project rules. |
 | A04 | Licence statement (known licence text) | FAIL | UNVERIFIED (local mode: PASS) | `charm/LICENSE` = root `LICENSE` (Apache 2.0); CI checks they are identical; `charm/pyproject.toml` `license = "Apache-2.0"` | SHA-512 of the stripped text = the tool's Apache 2.0 hash (`fdae7ed2…`), computed for both files | `cmp LICENSE charm/LICENSE` in `ci.yaml` | Remote mode: public repository | Consistent: root `pyproject.toml`, rock (`license: Apache-2.0`), charm, charm libraries (Apache 2.0 headers from Canonical). Runtime dependencies are Apache 2.0, BSD, MIT or PSF (SBOM `sbom/smo-observability.cdx.json`). No licence or ownership change. |
@@ -126,8 +126,8 @@ Next: start `integration` by hand once (about 30 minutes), or run the same tests
 1. **The repository is private.** Canonical reviewers must read it, the listing links must work and the remote
    self-review checks fetch files anonymously. Making it public is the maintainer's decision; nothing here changes
    visibility. Every UNVERIFIED automated item depends only on this.
-2. **Charm name contains the publisher** (A01). Decide whether to argue the product-name case or register a name
-   without it before the review.
+2. **The new name is not on Charmhub yet** (A01). Register `smo-observability-k8s` and release a revision under
+   it; the listing request is for that name.
 3. **A revision with the new metadata must be on Charmhub** (links, icon, documentation). Charmhub shows what the
    last uploaded revision carries.
 4. **Automatic edge releases are off** (M04) until `AUTO_RELEASE_EDGE` is set.
@@ -139,7 +139,9 @@ Next: start `integration` by hand once (about 30 minutes), or run the same tests
 
 1. Decide on repository visibility; when public: Settings → Code security → enable *Private vulnerability
    reporting* and *Dependabot security updates*.
-2. Decide on the charm name (A01).
+2. Register the new charm name (needs your Charmhub login; the CI token cannot register names):
+   `charmcraft login && charmcraft register smo-observability-k8s`. Then run the release workflow (it now uploads to
+   the new name) and switch the lab: `juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge`.
 3. Turn on automatic edge releases: repository variable `AUTO_RELEASE_EDGE` = `true`.
 3a. Start the integration workflow once by hand (Actions → integration → Run workflow) and check it passes; when the
    repository is public, put back its automatic triggers.
@@ -167,7 +169,7 @@ uv lock --check && cmp ../LICENSE LICENSE && cmp ../SECURITY.md SECURITY.md
 cd ~/KaldrivonCOS
 # local mode (works while the repository is private, except the link and CI URL checks)
 uvx --from git+https://github.com/canonical/charmhub-listing-review self-review \
-  --charm-name kaldrivon-smo-observability-k8s \
+  --charm-name smo-observability-k8s \
   --repository "file://$(pwd)" \
   --branch main \
   --charm-dir charm \
@@ -175,7 +177,7 @@ uvx --from git+https://github.com/canonical/charmhub-listing-review self-review 
 
 # remote mode (meaningful once the repository is public)
 uvx --from git+https://github.com/canonical/charmhub-listing-review self-review \
-  --charm-name kaldrivon-smo-observability-k8s \
+  --charm-name smo-observability-k8s \
   --repository https://github.com/kaldrivon/KaldrivonCOS \
   --branch main \
   --charm-dir charm \
@@ -192,7 +194,7 @@ before the blockers above are resolved.
 
 | Field | Value |
 |---|---|
-| Charm name | `kaldrivon-smo-observability-k8s` |
+| Charm name | `smo-observability-k8s` |
 | Demo | Tutorial: <https://github.com/kaldrivon/KaldrivonCOS/blob/main/charm/README.md#try-it-without-a-management-system> (Juju on MicroK8s, synthetic test management system, real COS charms). A full lab with a real SMO is installed by `deployment/lab/install-lab.sh`. Happy to demonstrate over a call. |
 | Project Repository | <https://github.com/kaldrivon/KaldrivonCOS> |
 | Charm Directory | `charm` |
@@ -205,8 +207,8 @@ before the blockers above are resolved.
 Note for the reviewer (paste into the issue): the repository holds the connector workload, its rock and the charm,
 so it is not named `<charm>-operator` (documented exception for repositories with a charm and other artefacts).
 Integration tests run with `tox -e integration` rather than `charmcraft test` because they need the rock built from
-the repository root. `kaldrivon` in the charm name is part of the product name ("Kaldrivon SMO Observability
-Connector").
+the repository root. The charm was published as `kaldrivon-smo-observability-k8s` before; it was renamed to drop the
+publisher from the name.
 
 ## Reviewer evidence package
 
@@ -225,7 +227,7 @@ Connector").
 ## Assessment
 
 **Not ready to submit yet.** Everything that can be done in the repository is done, except where marked. What stops
-submission: the private repository (blocker 1), the decision on the publisher name (2), a Charmhub revision carrying
+submission: the private repository (blocker 1), the new name not yet registered on Charmhub (2), a Charmhub revision carrying
 the new metadata (3), a stable release (5) and a complete green integration run that runs on every change (6). Once the repository is
 public and a revision with this metadata is released, re-run the remote self-review; if it shows only
 `repository_name`, submit the request above with the reviewer note.

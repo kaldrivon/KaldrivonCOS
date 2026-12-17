@@ -30,7 +30,7 @@ The charm never runs inside the workload; it talks to Pebble in the workload con
 
 | Section | Here |
 |---|---|
-| `name`, `summary`, `description`, `links` | `kaldrivon-smo-observability-k8s` |
+| `name`, `summary`, `description`, `links` | `smo-observability-k8s` |
 | `base`, `platforms` | `ubuntu@24.04`, `amd64` (see chapter 22 on why not 26.04 yet) |
 | `parts` | charm plugin; compiled packages from wheels |
 | `containers`, `resources` | workload `connector` from OCI image resource `connector-image` |
@@ -76,8 +76,8 @@ connector's own Pydantic model, so the two can never disagree.
 
 ```bash
 juju add-secret smo-credentials token=<TOKEN>
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s credentials-secret=<secret URI>
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s credentials-secret=<secret URI>
 ```
 
 The option has `type: secret`. The charm reads the content with `self.model.get_secret(id=...)
@@ -163,9 +163,9 @@ secret and the received CA. `ops.testing` also records the commands the charm ra
 ```bash
 cd charm
 charmcraft pack                          # LXD or Multipass builder; CI uses --destructive-mode on Ubuntu 24.04
-charmcraft upload kaldrivon-smo-observability-k8s_amd64.charm
-charmcraft upload-resource kaldrivon-smo-observability-k8s connector-image --image=<local image id>
-charmcraft release kaldrivon-smo-observability-k8s --revision=<N> --channel=latest/edge --resource=connector-image:<M>
+charmcraft upload smo-observability-k8s_amd64.charm
+charmcraft upload-resource smo-observability-k8s connector-image --image=<local image id>
+charmcraft release smo-observability-k8s --revision=<N> --channel=latest/edge --resource=connector-image:<M>
 ```
 
 In this repository the release workflow does all of it (chapter 22), and the `promote` workflow moves a tested
@@ -179,12 +179,12 @@ revision to another channel. Two lessons from publishing this charm:
   their prebuilt wheels.
 
 Deploy:
-`juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust` (`--trust` lets the charm manage the
+`juju deploy smo-observability-k8s --channel=latest/edge --trust` (`--trust` lets the charm manage the
 Lease used for active-standby).
 
 ## 12.11 Exercises
 
-1. Run `juju config kaldrivon-smo-observability-k8s fault-interface=bogus` in the lab. Which status appears, and
+1. Run `juju config smo-observability-k8s fault-interface=bogus` in the lab. Which status appears, and
    which line in `_problems()` produces it?
 2. Add an action `show-trusted-certificate` that returns the stored fingerprint and URL. Write its state test.
 3. Explain why `_reconcile` returns early, without changing anything, when `_problems()` is not empty.

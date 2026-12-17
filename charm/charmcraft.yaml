@@ -1,4 +1,4 @@
-name: kaldrivon-smo-observability-k8s
+name: smo-observability-k8s
 type: charm
 title: Kaldrivon SMO Observability Connector
 summary: Standards-based telecom observability for the Canonical Observability Stack.
@@ -140,7 +140,7 @@ config:
       type: secret
       description: |
         Juju secret with key `token` (static bearer token) or `client-secret` (OAuth 2.0), and optionally
-        `ves-password`. juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
+        `ves-password`. juju add-secret smo-credentials token=<token>; juju grant-secret smo-credentials smo-observability-k8s
     trusted-ca:
       type: string
       default: ""

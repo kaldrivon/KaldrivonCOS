@@ -4,7 +4,7 @@
 # workflow succeeded on main (each release names the commit it was built from). Without that variable, nothing is
 # released automatically.
 # Needs the repository secret CHARMHUB_TOKEN (charmcraft login --export ... --ttl 31536000).
-# Promotion to stable is manual:  charmcraft release kaldrivon-smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
+# Promotion to stable is manual:  charmcraft release smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
 name: release
 on:
   push:
@@ -25,7 +25,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 env:
-  CHARM: kaldrivon-smo-observability-k8s
+  CHARM: smo-observability-k8s
   RESOURCE: connector-image
 jobs:
   release:

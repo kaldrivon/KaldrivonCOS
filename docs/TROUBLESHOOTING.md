@@ -3,9 +3,9 @@
 Method: (1) is the connector up? (2) can it reach the interface? (3) does the producer have the data? (4) does
 COS receive it? Work along the chain; each step has a metric or command.
 
-Quick commands (Juju): `juju status kaldrivon-smo-observability-k8s`, `juju debug-log --include kaldrivon-smo-observability-k8s/0`,
-`juju run kaldrivon-smo-observability-k8s/0 check-connectivity`, `juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics`,
-`juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs smo-observability -n 50`.
+Quick commands (Juju): `juju status smo-observability-k8s`, `juju debug-log --include smo-observability-k8s/0`,
+`juju run smo-observability-k8s/0 check-connectivity`, `juju run smo-observability-k8s/0 show-collection-statistics`,
+`juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble logs smo-observability -n 50`.
 Plain Kubernetes: `kubectl -n smo-observability logs deploy/smo-observability`, `kubectl … exec … -- smo-observability check --config /etc/smo-observability/config/config.yaml`.
 
 ## Critical alarms
@@ -15,7 +15,7 @@ not acknowledge or clear).
 
 ## Alarm storm
 `SmoAlarmStorm`: many `alarm.new` events in 10 minutes. Dashboard 03 shows which NFs; Loki:
-`sum by (nf) (count_over_time({juju_application="kaldrivon-smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
+`sum by (nf) (count_over_time({juju_application="smo-observability-k8s"} | json | event="alarm.new" [10m]))`.
 Threshold is an example; tune it.
 
 ## NF disabled
@@ -70,7 +70,7 @@ process: enable `state_dir` so it is cleaned up); `invalid` = body not JSON / no
 ## Certificates
 Discovery status `tls_error`: the producer's certificate is not signed by `ca_file`, or the host in the URL is not in
 its SANs. After a producer changes its certificate (for example MiniSMO 0.7.1 → 0.7.2) the connector must be given
-the new one: under Juju run `juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate`, compare
+the new one: under Juju run `juju run smo-observability-k8s/leader trust-producer-certificate`, compare
 the fingerprint with the producer's, and run it again with `fingerprint=<value>`; standalone, use
 `smo-observability fetch-certificate --url <https address>` and save its `pem` as `ca_file`. `SmoCertificateExpiringSoon`; TLS errors to the producer: `ca_file` must sign the producer's certificate and the
 host in `mns_root` must be in its SANs. Check with
@@ -101,13 +101,13 @@ The Prometheus panels have data but every Loki panel says "No data": the connect
 Look at Pebble's own messages in the container log:
 
 ```bash
-sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i -E 'loki|log target' | tail -5
+sudo k8s kubectl -n smo logs smo-observability-k8s-0 -c connector --tail=3000 | grep -i -E 'loki|log target' | tail -5
 ```
 
 - `Cannot flush logs to target ... x509: certificate signed by unknown authority`: COS serves Loki over HTTPS with a
   private CA. Relate the connector to that CA (`receive-ca-cert`; `docs/JUJU-DEPLOYMENT.md`, "Cross-model with COS").
   Logs held back while it failed are not resent: Pebble keeps only a small buffer.
-- No such lines and nothing in Grafana Explore for `{juju_application="kaldrivon-smo-observability-k8s"}`: check the
+- No such lines and nothing in Grafana Explore for `{juju_application="smo-observability-k8s"}`: check the
   `logging` relation (`juju status --relations`).
 - Lines in Explore but the panels stay empty: check the dashboard's Loki data source selector at the top.
 

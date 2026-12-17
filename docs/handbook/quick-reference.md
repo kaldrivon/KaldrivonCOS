@@ -35,11 +35,11 @@ fault: {poll_interval_s: 60, subscribe: false}      # interface: auto (default)
 ## Q5. Juju (ch. 11)
 
 ```bash
-juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
-juju add-secret smo-credentials token=<T>; juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s smo-url=https://smo:8770 credentials-secret=<URI>
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape   # + grafana-dashboards, loki-logging
-juju status --relations; juju debug-log --include kaldrivon-smo-observability-k8s
+juju deploy smo-observability-k8s --channel=latest/edge --trust
+juju add-secret smo-credentials token=<T>; juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s smo-url=https://smo:8770 credentials-secret=<URI>
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape   # + grafana-dashboards, loki-logging
+juju status --relations; juju debug-log --include smo-observability-k8s
 ```
 
 ## Q6. Canonical Kubernetes (ch. 10)
@@ -90,9 +90,9 @@ time() - max by (source) (smo_alarm_last_reconcile_timestamp_seconds)
 ## Q13. LogQL (ch. 17)
 
 ```logql
-{juju_application="kaldrivon-smo-observability-k8s"} | json | event=~"alarm\\..*"
-{juju_application="kaldrivon-smo-observability-k8s"} | json | alarmId="73"
-{juju_application="kaldrivon-smo-observability-k8s"} | json | reason="reconciled"
+{juju_application="smo-observability-k8s"} | json | event=~"alarm\\..*"
+{juju_application="smo-observability-k8s"} | json | alarmId="73"
+{juju_application="smo-observability-k8s"} | json | reason="reconciled"
 ```
 
 ## Q14. Standards map (ch. 6)

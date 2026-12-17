@@ -80,9 +80,9 @@ juju offer cos.prometheus:metrics-endpoint prometheus-scrape
 juju offer cos.grafana:grafana-dashboard grafana-dashboards
 juju offer cos.loki:logging loki-logging
 
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
-juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
-juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate smo-observability-k8s admin/cos.loki-logging
 ```
 
 What flows over each relation:
@@ -100,10 +100,10 @@ logs and alert expressions, so many applications in many models never mix.
 
 | Question | Where to look |
 |---|---|
-| Does Prometheus scrape the connector? | Grafana > Explore > Prometheus: `up{juju_application="kaldrivon-smo-observability-k8s"}` |
+| Does Prometheus scrape the connector? | Grafana > Explore > Prometheus: `up{juju_application="smo-observability-k8s"}` |
 | Are the rules loaded? | Prometheus UI > Alerts (through Catalogue), or `ALERTS{juju_application=...}` |
 | Do dashboards exist? | Grafana > Dashboards > folder of the `smo` model |
-| Do logs arrive? | Grafana > Explore > Loki: `{juju_application="kaldrivon-smo-observability-k8s"}` |
+| Do logs arrive? | Grafana > Explore > Loki: `{juju_application="smo-observability-k8s"}` |
 | Is the relation there? | `juju status --relations -m smo` |
 
 In the user's lab (2026-12-16) the connector's model showed the three consumed offers as active:
@@ -140,7 +140,7 @@ it too. The connector's Pebble did not, so logs stopped (chapter 17). Charms rec
 
 ```bash
 juju offer cos.ca:send-ca-cert cos-ca
-juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
 ```
 
 Rule of thumb: whenever you turn on TLS for COS's ingress, give every log-pushing charm the CA in the same change.

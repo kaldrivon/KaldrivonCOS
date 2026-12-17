@@ -26,7 +26,7 @@ Absolute paths start with `/` (`/etc/smo-observability/config.yaml`); relative p
 Most lab commands chain small tools with `|` (send the output of one command into the next):
 
 ```bash
-juju debug-log --include kaldrivon-smo-observability-k8s/0 --replay | grep -i receive-ca-cert | tail -3
+juju debug-log --include smo-observability-k8s/0 --replay | grep -i receive-ca-cert | tail -3
 ```
 
 reads: print the whole debug log, keep only lines containing "receive-ca-cert" (any case, `-i`), show the last three.
@@ -48,7 +48,7 @@ Commands passed through to another machine are interpreted twice, once locally a
 failed:
 
 ```text
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 python3 -c "import urllib.request;print('\n'.join(...))"
+juju ssh --container connector smo-observability-k8s/0 python3 -c "import urllib.request;print('\n'.join(...))"
 sh: 1: Syntax error: word unexpected (expecting ")")
 ```
 

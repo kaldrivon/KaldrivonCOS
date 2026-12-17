@@ -15,7 +15,7 @@
 # It changes only the connector application (unit count, ha-mode) and the smo-callbacks Service selector, and
 # restores both unless --keep is given. Node failure cannot be shown on one machine.
 set -uo pipefail
-APP=${APP:-kaldrivon-smo-observability-k8s}
+APP=${APP:-$(juju status --format=json 2>/dev/null | grep -q '"kaldrivon-smo-observability-k8s"' && echo kaldrivon-smo-observability-k8s || echo smo-observability-k8s)}   # labs from before the rename keep the old application name
 M=${SMO_MODEL:-smo}
 KEEP=0; [ "${1:-}" = "--keep" ] && KEEP=1
 KC=(sudo k8s kubectl -n "$M")

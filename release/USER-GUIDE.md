@@ -2,7 +2,7 @@
 
 The connector brings alarms, performance measurements and inventory from an SMO or network management system into
 the Canonical Observability Stack (COS): Grafana dashboards, Prometheus alerts and Loki logs. It is a Juju charm,
-`kaldrivon-smo-observability-k8s`, published on Charmhub under the Apache 2.0 license.
+`smo-observability-k8s`, published on Charmhub under the Apache 2.0 license.
 
 ## 1. What it does, and what it never does
 
@@ -88,13 +88,13 @@ a production cluster. The manual steps below do the same thing:
 
 ```bash
 juju add-model smo
-juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/edge --trust
 juju add-secret smo-credentials token#file=$HOME/token.txt          # prints secret:<id>
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s smo-url=https://<management system>:8770 credentials-secret=secret:<id>
-juju integrate kaldrivon-smo-observability-k8s <owner>/cos.prometheus-scrape
-juju integrate kaldrivon-smo-observability-k8s <owner>/cos.grafana-dashboards
-juju integrate kaldrivon-smo-observability-k8s <owner>/cos.loki-logging
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s smo-url=https://<management system>:8770 credentials-secret=secret:<id>
+juju integrate smo-observability-k8s <owner>/cos.prometheus-scrape
+juju integrate smo-observability-k8s <owner>/cos.grafana-dashboards
+juju integrate smo-observability-k8s <owner>/cos.loki-logging
 ```
 
 Find your COS offer names with `juju find-offers`. If COS serves its pages over HTTPS with its own CA, also relate
@@ -103,7 +103,7 @@ COS model; COS Lite installed with Canonical's Terraform module calls it that:
 
 ```bash
 juju offer cos.ca:send-ca-cert cos-ca
-juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert <owner>/cos.cos-ca
+juju integrate smo-observability-k8s:receive-ca-cert <owner>/cos.cos-ca
 ```
 
 Delete `token.txt` afterwards. Keep it in your home folder while you use it: the Juju snap cannot read `/tmp`.
@@ -124,8 +124,8 @@ Answer `y` only if the two are identical. (The fingerprint under *Settings > Acc
 a different certificate.) Later, or by hand:
 
 ```bash
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/leader trust-producer-certificate
+juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 ```
 
 ## 7. Live notifications and performance data (optional)
@@ -185,9 +185,9 @@ acknowledge" stays empty when nobody acknowledges alarms; the map needs coordina
 ## 9. Everyday checks
 
 ```bash
-juju status kaldrivon-smo-observability-k8s
-juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics
-juju run kaldrivon-smo-observability-k8s/0 check-connectivity
+juju status smo-observability-k8s
+juju run smo-observability-k8s/0 show-collection-statistics
+juju run smo-observability-k8s/0 check-connectivity
 ```
 
 | Status message | Meaning | What to do |
@@ -259,13 +259,25 @@ starting points to tune.
 | Measurement dashboards empty | no measurement job in MiniSMO (section 7, step 4), or wait two 5-minute periods |
 | Log panels ("alarm log", "most frequent problems") empty, other panels fine | logs cannot reach Loki over HTTPS; relate the COS CA (section 5, `receive-ca-cert`) |
 | Map shows no NFs | the management system gives no coordinates for them |
-| `unreachable` on every interface, and the management system is reached through a web proxy | the connector connects directly by default. To use the proxy set for the Juju model (`juju model-config juju-https-proxy=...`), run `juju config kaldrivon-smo-observability-k8s use-juju-proxy=true`; put the management system's address in `juju-no-proxy` if it must be reached directly |
+| `unreachable` on every interface, and the management system is reached through a web proxy | the connector connects directly by default. To use the proxy set for the Juju model (`juju model-config juju-https-proxy=...`), run `juju config smo-observability-k8s use-juju-proxy=true`; put the management system's address in `juju-no-proxy` if it must be reached directly |
 | `multipass shell` times out after install | the VM is short of memory or stopped: `multipass restart cos-lab`; give it more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
 | Status `blocked` after changing the token | the new token was empty or lacks rights (section 10) |
 | `rate_limited` (HTTP 429) on every interface | the management system limits requests. MiniSMO also refuses a whole machine for a minute after repeated wrong tokens from it, which hits every connector on that machine: check that each connector's token is valid. The connector retries by itself |
 
 For support, send the output of `juju status -m smo` and
-`juju run kaldrivon-smo-observability-k8s/0 diagnostic-report`. Neither contains secrets.
+`juju run smo-observability-k8s/0 diagnostic-report`. Neither contains secrets.
+
+## Installed before 16 December 2026?
+
+The charm then had the name `kaldrivon-smo-observability-k8s`; it is now `smo-observability-k8s` (same charm). To
+move to it without reinstalling:
+
+```bash
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+```
+
+Your connector keeps its name `kaldrivon-smo-observability-k8s`: use that name instead of `smo-observability-k8s` in
+the commands of this guide. Running `install.sh` again does the switch for you.
 
 ## 14. Removing it
 
@@ -302,13 +314,13 @@ when one is missing.
 | Can it send notifications to a subscriber, and to which address? | yes, and it can reach the connector | `callback-base-url`, `fault-subscribe`, `pm-subscribe`, `pm-streaming` (section 7) |
 | Does it forward events as ONAP VES instead? | yes | `ves-enabled`, `ves-user`, and the key `ves-password` in the secret |
 
-Set them with `juju config kaldrivon-smo-observability-k8s <setting>=<value>`. For example, a system with its MnS
+Set them with `juju config smo-observability-k8s <setting>=<value>`. For example, a system with its MnS
 under another path that uses OAuth:
 
 ```bash
 juju add-secret smo2-credentials client-secret#file=$HOME/client-secret.txt
-juju grant-secret smo2-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s source-id=nms-east \
+juju grant-secret smo2-credentials smo-observability-k8s
+juju config smo-observability-k8s source-id=nms-east \
   mns-root=https://nms.example:443/oss/3GPPManagement \
   oauth2-token-url=https://nms.example:443/oauth/token oauth2-client-id=cos-connector \
   credentials-secret=secret:<id>
@@ -317,8 +329,8 @@ juju config kaldrivon-smo-observability-k8s source-id=nms-east \
 Then check what the connector found:
 
 ```bash
-juju run kaldrivon-smo-observability-k8s/0 discover-capabilities
-juju run kaldrivon-smo-observability-k8s/0 check-connectivity
+juju run smo-observability-k8s/0 discover-capabilities
+juju run smo-observability-k8s/0 check-connectivity
 ```
 
 Each interface shows `supported`, `not_offered`, `not_configured` (turned off in the connector), `unauthorized` (the

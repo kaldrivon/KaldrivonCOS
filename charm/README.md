@@ -1,6 +1,6 @@
 # Kaldrivon SMO Observability Connector charm
 
-`kaldrivon-smo-observability-k8s` is a Juju Kubernetes charm that connects a telecom management system (an SMO, OSS
+`smo-observability-k8s` is a Juju Kubernetes charm that connects a telecom management system (an SMO, OSS
 or network management system) to the [Canonical Observability Stack](https://documentation.ubuntu.com/observability/)
 (COS). It reads alarms, performance measurements, inventory and intent reports through published standard
 interfaces and gives them to COS: metrics to Prometheus, events and logs to Loki, dashboards to Grafana.
@@ -29,18 +29,18 @@ creates measurement jobs. It verifies TLS on every connection, and keeps its cre
 ## Deploy
 
 ```bash
-juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
-juju config kaldrivon-smo-observability-k8s smo-url=https://<management-system>:<port>
+juju deploy smo-observability-k8s --channel=latest/edge --trust
+juju config smo-observability-k8s smo-url=https://<management-system>:<port>
 
 # the API token, in a Juju secret
 juju add-secret smo-credentials token=<TOKEN>
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s credentials-secret=<secret URI printed by add-secret>
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s credentials-secret=<secret URI printed by add-secret>
 
 # trust the management system's certificate: show it, compare the fingerprint with the one the system shows,
 # then confirm it
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/leader trust-producer-certificate
+juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 ```
 
 The unit becomes `active` with `N interface(s) available`. `--trust` is needed only for active-standby with several
@@ -62,17 +62,17 @@ charm/tests/integration/prepare.sh            # builds the image, starts the tes
 . ~/smo-it/env
 (cd charm && charmcraft pack)
 juju add-model demo
-juju deploy ./charm/kaldrivon-smo-observability-k8s_amd64.charm --resource connector-image=$CONNECTOR_IMAGE
+juju deploy ./charm/smo-observability-k8s_amd64.charm --resource connector-image=$CONNECTOR_IMAGE
 juju add-secret smo-credentials token=$MOCK_SMO_TOKEN
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s smo-url=$MOCK_SMO_URL credentials-secret=<secret URI>
-juju run kaldrivon-smo-observability-k8s/0 trust-producer-certificate          # compare with:
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s smo-url=$MOCK_SMO_URL credentials-secret=<secret URI>
+juju run smo-observability-k8s/0 trust-producer-certificate          # compare with:
 openssl x509 -in $MOCK_SMO_CA -noout -fingerprint -sha256
-juju run kaldrivon-smo-observability-k8s/0 trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/0 trust-producer-certificate fingerprint=<sha256-fingerprint>
 juju deploy prometheus-k8s prometheus --channel=2/stable --trust
 juju deploy grafana-k8s grafana --channel=2/stable --trust
-juju integrate kaldrivon-smo-observability-k8s:metrics-endpoint prometheus
-juju integrate kaldrivon-smo-observability-k8s:grafana-dashboard grafana
+juju integrate smo-observability-k8s:metrics-endpoint prometheus
+juju integrate smo-observability-k8s:grafana-dashboard grafana
 juju run grafana/0 get-admin-password                  # then open the URL it prints
 ```
 
@@ -95,10 +95,10 @@ removed.
 Same model:
 
 ```bash
-juju integrate kaldrivon-smo-observability-k8s:metrics-endpoint prometheus:metrics-endpoint
-juju integrate kaldrivon-smo-observability-k8s:grafana-dashboard grafana:grafana-dashboard
-juju integrate kaldrivon-smo-observability-k8s:logging loki:logging
-juju integrate kaldrivon-smo-observability-k8s:certificates self-signed-certificates:certificates
+juju integrate smo-observability-k8s:metrics-endpoint prometheus:metrics-endpoint
+juju integrate smo-observability-k8s:grafana-dashboard grafana:grafana-dashboard
+juju integrate smo-observability-k8s:logging loki:logging
+juju integrate smo-observability-k8s:certificates self-signed-certificates:certificates
 ```
 
 COS in another model (`cos`), as COS Lite is usually deployed:
@@ -108,10 +108,10 @@ juju offer cos.prometheus:metrics-endpoint prometheus-scrape
 juju offer cos.grafana:grafana-dashboard grafana-dashboards
 juju offer cos.loki:logging loki-logging
 juju offer cos.ca:send-ca-cert cos-ca                    # only when COS serves HTTPS with a private CA
-juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca   # before logging, if you can
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
-juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
-juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
+juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca   # before logging, if you can
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate smo-observability-k8s admin/cos.loki-logging
 ```
 
 If the CA arrives after log forwarding started, the charm restarts the workload container once (Pebble reads its
@@ -120,7 +120,7 @@ trusted certificates only at its first connection). Relation details for charm a
 
 ## Configuration
 
-Usually two options are enough: `smo-url` and `credentials-secret`. `juju config kaldrivon-smo-observability-k8s`
+Usually two options are enough: `smo-url` and `credentials-secret`. `juju config smo-observability-k8s`
 lists all of them with descriptions; [CONFIGURATION](../docs/CONFIGURATION.md) maps them to the connector's settings.
 
 | Need | Options |
@@ -176,13 +176,26 @@ More: [TROUBLESHOOTING](../docs/TROUBLESHOOTING.md).
 ## Upgrade and rollback
 
 ```bash
-juju refresh kaldrivon-smo-observability-k8s --channel=latest/edge         # charm and image together
-juju refresh kaldrivon-smo-observability-k8s --revision=<previous> --resource connector-image=<previous resource revision>
+juju refresh smo-observability-k8s --channel=latest/edge         # charm and image together
+juju refresh smo-observability-k8s --revision=<previous> --resource connector-image=<previous resource revision>
 ```
 
 Each charm revision is released with one image revision, so a refresh never pulls an untested image, and nothing
 upgrades by itself. The connector keeps no state that a new version must migrate. During the restart (a few
 seconds) collection pauses; the next alarm-list read catches up on anything missed.
+
+### Installations from before the rename
+
+Until 2026-12-16 the charm was published as `kaldrivon-smo-observability-k8s`. It is the same charm under a new name
+(Charmhub charm names may not contain the publisher). Move an existing application to it in place, without
+redeploying or losing relations, secrets or the trusted certificate:
+
+```bash
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+```
+
+The application keeps its name (`kaldrivon-smo-observability-k8s`), so use that name in `juju config`, `juju run`
+and `juju integrate`. The lab installer (`install-lab.sh`) does this switch by itself when it finds the old charm.
 
 ## Charm or standalone
 

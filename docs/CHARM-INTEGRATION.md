@@ -1,6 +1,6 @@
 # Integrating with the charm
 
-For developers of charms or systems that integrate with `kaldrivon-smo-observability-k8s`. Operator instructions
+For developers of charms or systems that integrate with `smo-observability-k8s`. Operator instructions
 are in `charm/README.md`. The charm implements standard COS and TLS interfaces only; it defines no interface of its
 own and provides no charm library.
 

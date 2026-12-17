@@ -131,25 +131,25 @@ from Charmhub. Building it yourself is only needed for unreleased changes; see "
 
 ```bash
 juju add-model smo
-juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust
+juju deploy smo-observability-k8s --channel=latest/edge --trust
 SECRET=$(juju add-secret smo-credentials token=<MINISMO_READ_TOKEN>)   # prints the secret URI (secret:...)
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s source-id=minismo-lab smo-url=https://<MINISMO_HOST>:8770 \
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s source-id=minismo-lab smo-url=https://<MINISMO_HOST>:8770 \
   credentials-secret=$SECRET
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
-juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
-juju integrate kaldrivon-smo-observability-k8s admin/cos.cos-ca              # the COS CA, before Loki
-juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate smo-observability-k8s admin/cos.cos-ca              # the COS CA, before Loki
+juju integrate smo-observability-k8s admin/cos.loki-logging
+juju run smo-observability-k8s/leader trust-producer-certificate
 ```
 
 The last command shows MiniSMO's certificate and its SHA-256 fingerprint. Compare it with the fingerprint MiniSMO
 shows (MiniSMO 0.7.2: Northbound > API & Webhooks, "Certificate SHA-256" in the listener line at the top; not the Access tab, which shows the web UI's certificate). If they are identical:
 
 ```bash
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 juju status --watch=5s                              # expect: active, "N interface(s) available"
-juju run kaldrivon-smo-observability-k8s/0 check-connectivity
+juju run smo-observability-k8s/0 check-connectivity
 ```
 
 `smo-url` is all the connector needs: it finds the 3GPP and TM Forum interfaces at their standard locations and
@@ -190,10 +190,10 @@ OPERATE in 0.7.1), HTTPS on the connector, and MiniSMO trusting the connector's 
 
 ```bash
 juju deploy self-signed-certificates                 # lab CA
-juju integrate kaldrivon-smo-observability-k8s self-signed-certificates
-sudo k8s kubectl -n smo expose pod kaldrivon-smo-observability-k8s-0 --name smo-callbacks --type=NodePort --port=8443   # (verify) pod name
+juju integrate smo-observability-k8s self-signed-certificates
+sudo k8s kubectl -n smo expose pod smo-observability-k8s-0 --name smo-callbacks --type=NodePort --port=8443   # (verify) pod name
 CB_PORT=$(sudo k8s kubectl -n smo get svc smo-callbacks -o jsonpath='{.spec.ports[0].nodePort}')
-juju config kaldrivon-smo-observability-k8s fault-subscribe=true callback-base-url=https://<VM_IP>:$CB_PORT
+juju config smo-observability-k8s fault-subscribe=true callback-base-url=https://<VM_IP>:$CB_PORT
 juju run self-signed-certificates/0 get-ca-certificate   # install this CA in the trust store of the MiniSMO machine
 ```
 
@@ -219,7 +219,7 @@ git clone https://github.com/kaldrivon/KaldrivonCOS.git && cd KaldrivonCOS
 (cd containers && rockcraft pack) && python3 charm/sync_assets.py && (cd charm && charmcraft pack)
 sudo rockcraft.skopeo --insecure-policy copy oci-archive:containers/smo-observability_0.1.0_amd64.rock \
   docker-daemon:smo-observability:dev                 # needs Docker in the VM; or push to any registry you use
-juju deploy ./charm/kaldrivon-smo-observability-k8s_amd64.charm --trust --resource connector-image=smo-observability:dev
+juju deploy ./charm/smo-observability-k8s_amd64.charm --trust --resource connector-image=smo-observability:dev
 ```
 
 ## Sources

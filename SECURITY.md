@@ -1,7 +1,7 @@
 # Security policy
 
 This policy covers everything in this repository: the connector (`src/`), its OCI image (`containers/`), the Juju
-charm `kaldrivon-smo-observability-k8s` (`charm/`), the Grafana dashboards and the Prometheus alert rules.
+charm `smo-observability-k8s` (`charm/`), the Grafana dashboards and the Prometheus alert rules.
 `charm/SECURITY.md` is the same file.
 
 ## Reporting a vulnerability

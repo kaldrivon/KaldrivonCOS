@@ -161,8 +161,8 @@ Compare `sha256-fingerprint` with the fingerprint in MiniSMO's API access window
 answer `y`. If `host-name-matches` is `False`, answer `n`, fix step 5.5, then run:
 
 ```bash
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/leader trust-producer-certificate
+juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 ```
 
 ## 8. Open Grafana from Windows
@@ -176,7 +176,7 @@ Check the connector at any time (inside the VM):
 
 ```bash
 juju status -m smo
-juju run kaldrivon-smo-observability-k8s/0 check-connectivity
+juju run smo-observability-k8s/0 check-connectivity
 ```
 
 ### PM needs a measurement job in MiniSMO
@@ -208,7 +208,7 @@ multipass start cos-lab      # wait about 5 minutes for Kubernetes and COS to co
 ```bash
 ip -4 addr show eth0                                              # new <VM_IP> and network
 sudo k8s set load-balancer.cidrs=<FREE_IP>/32                       # a free address in that network, not <VM_IP>
-juju config kaldrivon-smo-observability-k8s smo-url=https://<NEW_WINDOWS_IP>:8770
+juju config smo-observability-k8s smo-url=https://<NEW_WINDOWS_IP>:8770
 ```
 
 and check that MiniSMO's certificate still lists the new Windows address (step 5.5). To avoid this, run MiniSMO's
@@ -257,13 +257,13 @@ Remove-NetFirewallRule -DisplayName "MiniSMO northbound (lab)"
 |---|---|
 | `multipass launch` fails | virtualization enabled in BIOS; Hyper-V turned on (Pro) or VirtualBox chosen (Home) |
 | Script stops with an `Error:` from Terraform | run the script again (safe); if it repeats, `cd ~/cos && terraform apply -var="model=cos" -var="owner=admin"` shows the full message. Needs internet access to GitHub and the Terraform registry |
-| Alarm log and other Loki panels say "No data" (labs installed before 2026-12-16) | logs cannot reach Loki over HTTPS. In the VM: `juju refresh kaldrivon-smo-observability-k8s --channel latest/edge`, then `juju offer cos.ca:send-ca-cert cos-ca` and `juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca`. Logs appear in Grafana Explore within a few minutes |
+| Alarm log and other Loki panels say "No data" (labs installed before 2026-12-16) | logs cannot reach Loki over HTTPS. In the VM: `juju refresh smo-observability-k8s --channel latest/edge`, then `juju offer cos.ca:send-ca-cert cos-ca` and `juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca`. Logs appear in Grafana Explore within a few minutes |
 | Script stops at COS Lite | RAM: `free -g` in the VM; give the VM more memory (`multipass stop cos-lab; multipass set local.cos-lab.memory=16G`) |
 | `multipass shell` times out after COS is deployed | the load balancer was given the VM's own address (older script). From PowerShell, right after `multipass restart cos-lab`: `multipass exec cos-lab -- sudo k8s disable load-balancer`, then set `load-balancer.cidrs=<free address>/32` and enable it again |
 | `could not read the certificate` | step 5: firewall, listener address, `nc -zv` test |
 | Status `certificate not trusted` | step 7 |
 | Status `degraded: … unauthorized` | the token lacks read rights in MiniSMO |
-| Everything else | `docs/TROUBLESHOOTING.md`; send the output of `juju run kaldrivon-smo-observability-k8s/0 diagnostic-report` |
+| Everything else | `docs/TROUBLESHOOTING.md`; send the output of `juju run smo-observability-k8s/0 diagnostic-report` |
 
 ## Sources
 

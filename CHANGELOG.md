@@ -3,6 +3,9 @@
 ## 0.1.0 — unreleased (2026-12-13)
 
 First version.
+- The charm is renamed `smo-observability-k8s` (was `kaldrivon-smo-observability-k8s`, revisions up to 20): Charmhub
+  charm names may not contain the publisher. Existing applications switch in place with
+  `juju refresh <app> --switch smo-observability-k8s`; `install-lab.sh` does it by itself. Dashboard 19 matches both names.
 - Certificate trust on Python 3.10-3.12 (the image runs 3.12): `trust-producer-certificate` now offers the CA the
   management system sends, as documented, instead of pinning the server certificate.
 - Security: starlette 1.10.0 (was 0.52.1), fixing published advisories PYSEC-2026-161, -248, -249, -2280, -2281.

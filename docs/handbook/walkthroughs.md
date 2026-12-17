@@ -59,8 +59,8 @@ alarm, active count to 0, no corrections. With older producers: corrections of k
 Needs: the lab from W3 (with W9 for the callback Service). Everything below is automated in `tests/lab/ha-test.sh`,
 which also restores the lab afterwards; by hand:
 
-1. `juju config kaldrivon-smo-observability-k8s ha-mode=kubernetes-lease`;
-   `juju scale-application kaldrivon-smo-observability-k8s 2`.
+1. `juju config smo-observability-k8s ha-mode=kubernetes-lease`;
+   `juju scale-application smo-observability-k8s 2`.
 2. `sudo k8s kubectl -n smo get pods -L smo-observability/role`: one `leader`, one `standby`.
 3. `show-collection-statistics` on each unit: `smo_leader 1` on the leader only.
 4. If `smo-callbacks` exists, its selector must include `smo-observability/role: leader` (the installer adds it when
@@ -126,7 +126,7 @@ Needs: W3 done; a SUBSCRIBE token; for PM, an OPERATE token (only to create the 
    notification receivers), or confirm the receiver by its fingerprint on newer builds.
 3. Give the OPERATE token when asked; the script creates the stream job (and the file job unless `demo-default`
    exists).
-4. Wait two PM periods (about 10 minutes), then `juju run kaldrivon-smo-observability-k8s/0 show-collection-statistics`.
+4. Wait two PM periods (about 10 minutes), then `juju run smo-observability-k8s/0 show-collection-statistics`.
 
 Expect (lab, revision 10): `smo_notifications_received_total` for the fault, file and streaming interfaces;
 `smo_pm_files_total{result="parsed"}` growing; `smo_stream_connections 1`; `smo_stream_units_total` for `info` and
@@ -137,12 +137,12 @@ PerfMetricJobs table, `cos-stream` shows "Sent <time> on <stream address>".
 
 Symptom: Prometheus panels have data, Loki panels ("Alarm log", "Most frequent problems") say "No data".
 
-1. `sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3`
+1. `sudo k8s kubectl -n smo logs smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3`
    shows `certificate signed by unknown authority`.
-2. `juju refresh kaldrivon-smo-observability-k8s --channel latest/edge` (revision 12 or later).
+2. `juju refresh smo-observability-k8s --channel latest/edge` (revision 12 or later).
 3. `juju offer cos.ca:send-ca-cert cos-ca`, then
-   `juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca`.
-4. Grafana Explore, Loki, code mode: `{juju_application="kaldrivon-smo-observability-k8s"}`, last 15 minutes.
+   `juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca`.
+4. Grafana Explore, Loki, code mode: `{juju_application="smo-observability-k8s"}`, last 15 minutes.
 
 Expect (lab, 2026-12-16): debug log "1 CA certificate(s) written for log forwarding"; the pod shows one restart; no
 new "Cannot flush" lines; 38 log lines in Explore within three minutes. The alarm panels fill with the next alarm
@@ -150,10 +150,10 @@ events.
 
 ## W11. Test a revision and promote it — run in the lab
 
-1. `juju refresh kaldrivon-smo-observability-k8s --channel latest/edge`; wait for active/idle.
+1. `juju refresh smo-observability-k8s --channel latest/edge`; wait for active/idle.
 2. Right away: `show-collection-statistics` (interfaces up). After two PM periods: again (files, stream).
 3. If both are right: GitHub > Actions > `promote`, with the charm revision, its resource revision and
    `latest/beta`.
 
-Expect: `juju info kaldrivon-smo-observability-k8s` (or the workflow log) lists the revision under `beta`. Revisions
+Expect: `juju info smo-observability-k8s` (or the workflow log) lists the revision under `beta`. Revisions
 10 and 12 went to `latest/beta` this way on 2026-12-16.

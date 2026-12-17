@@ -60,9 +60,9 @@ smo-callbacks   NodePort   10.152.183.221   <none>        8443:30443/TCP   24m
 and the connector's pod an hour after the log-forwarding fix of chapter 17:
 
 ```text
-ubuntu@cos-lab:~$ sudo k8s kubectl -n smo get pod kaldrivon-smo-observability-k8s-0
+ubuntu@cos-lab:~$ sudo k8s kubectl -n smo get pod smo-observability-k8s-0
 NAME                                READY   STATUS    RESTARTS      AGE
-kaldrivon-smo-observability-k8s-0   2/2     Running   1 (44s ago)   101s
+smo-observability-k8s-0   2/2     Running   1 (44s ago)   101s
 ```
 
 `2/2` means both containers (Juju's `charm` and the workload `connector`) are ready; `RESTARTS 1 (44s ago)` is the one
@@ -101,7 +101,7 @@ the callbacks Service selects on it (9.11).
 
 A Deployment's pods are interchangeable and get random names (`smo-observability-7c9f...`). A **StatefulSet** gives
 each pod a stable name and ordinal (`-0`, `-1`) and, optionally, its own volume. Juju runs every Kubernetes charm as a
-StatefulSet, which is why the lab pod is called `kaldrivon-smo-observability-k8s-0` and why a unit number maps to a
+StatefulSet, which is why the lab pod is called `smo-observability-k8s-0` and why a unit number maps to a
 pod name. The plain manifests in this repository use a Deployment, because without Juju the connector needs no stable
 identity: the Lease decides who is active.
 

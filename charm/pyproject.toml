@@ -3,7 +3,7 @@
 # project and lock file at the repository root (pyproject.toml, requirements.lock) and is shipped in the OCI image,
 # not in the charm.
 [project]
-name = "kaldrivon-smo-observability-k8s"
+name = "smo-observability-k8s"
 version = "0.1.0"
 description = "Juju Kubernetes charm for the Kaldrivon SMO Observability Connector"
 license = "Apache-2.0"

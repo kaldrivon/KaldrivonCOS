@@ -80,13 +80,13 @@ Juju lets you run a command in the workload container without kubectl. The `pebb
 `/charm/bin/pebble`; this was confirmed in the lab:
 
 ```bash
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble plan       # the merged layers
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble services   # running or not, since when
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble checks     # alive/ready, failures
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs -n 50
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble plan       # the merged layers
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble services   # running or not, since when
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble checks     # alive/ready, failures
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble logs -n 50
 ```
 
-The same works with `sudo k8s kubectl -n smo exec kaldrivon-smo-observability-k8s-0 -c connector -- /charm/bin/pebble ...`.
+The same works with `sudo k8s kubectl -n smo exec smo-observability-k8s-0 -c connector -- /charm/bin/pebble ...`.
 
 `pebble logs` shows what the service wrote, each line prefixed by Pebble's own timestamp and the service name. A real
 line from the lab (2026-12-15):
@@ -106,7 +106,7 @@ Pebble keeps a limited buffer in memory, and `-n` limits how much of it you get.
 arriving all the time, 500 lines covered only a few minutes. Ask for more and filter for the event names:
 
 ```bash
-juju ssh --container connector kaldrivon-smo-observability-k8s/0 /charm/bin/pebble logs -n 20000 \
+juju ssh --container connector smo-observability-k8s/0 /charm/bin/pebble logs -n 20000 \
   | grep -E '"stream\.|streaming.ready' | tail -5
 ```
 

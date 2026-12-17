@@ -39,7 +39,7 @@ Products change; check the linked pages before you quote a version to a customer
 | **Canonical Kubernetes** | Kubernetes distribution as the `k8s` snap (and charms) with built-in networking, DNS, storage, load balancer | the cluster (chapter 10) |
 | **MicroK8s** | Canonical's older lightweight Kubernetes snap, still common at the edge and in labs | an alternative cluster |
 | **Juju** | operations engine: deploys and relates **charms**, which run the operations logic | deploys COS and the connector (chapters 11, 12) |
-| **Charmhub** | store for charms (and bundles) | where `kaldrivon-smo-observability-k8s` is published |
+| **Charmhub** | store for charms (and bundles) | where `smo-observability-k8s` is published |
 | **COS / COS Lite** | the Canonical Observability Stack: Prometheus (or Mimir), Loki, Grafana, Alertmanager, Traefik, Catalogue, as charms | receives the connector's metrics, logs, dashboards (chapter 14) |
 | **Canonical OpenStack (Sunbeam)** | OpenStack delivered as charms on Kubernetes, installed by the `openstack` snap | context: where VNFs and some SMOs run (chapter 20) |
 | **Ceph / MicroCeph** | distributed block, file and object storage | context: storage under OpenStack and Kubernetes (chapter 18) |

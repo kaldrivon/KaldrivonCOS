@@ -51,7 +51,7 @@ def main() -> int:
     juju = (ROOT / "docs/JUJU-DEPLOYMENT.md").read_text()
     sect = juju.split("## Actions", 1)[1].split("##", 1)[0]
     for a in re.findall(r"`([a-z]+(?:-[a-z]+)+)`", sect):
-        if a not in ACTIONS and a not in ("kaldrivon-smo-observability-k8s",):
+        if a not in ACTIONS and a not in ("smo-observability-k8s", "kaldrivon-smo-observability-k8s"):
             errs.append(f"docs/JUJU-DEPLOYMENT.md: action {a} not in charmcraft.yaml")
     trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text()
     anchors = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-") for h in re.findall(r"^## (.+)$", trouble, re.M)}

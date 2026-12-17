@@ -7,13 +7,13 @@ Step-by-step lab: `LAB-QUICKSTART.md`. Operator page of the charm (also its Char
 
 | Item | Value |
 |---|---|
-| Name | `kaldrivon-smo-observability-k8s` |
+| Name | `smo-observability-k8s` |
 | Base | ubuntu@24.04, amd64 |
 | Workload container | `connector`, resource `connector-image` (OCI image from `containers/`) |
 | Juju | ≥ 3.4 (Pebble log forwarding); 3.6 LTS recommended |
 | Libraries (pinned commits in `charm/lib/SOURCES.txt`) | `prometheus_k8s.v0.prometheus_scrape` (LIBPATCH 67), `grafana_k8s.v0.grafana_dashboard` (54), `loki_k8s.v1.loki_push_api` (35), `tls_certificates_interface.v4.tls_certificates` (30) |
 
-Install from Charmhub: `juju deploy kaldrivon-smo-observability-k8s --channel=latest/edge --trust`
+Install from Charmhub: `juju deploy smo-observability-k8s --channel=latest/edge --trust`
 (the image comes with it as the `connector-image` resource).
 
 Build locally: `python3 charm/sync_assets.py && cd charm && charmcraft pack` (Charmcraft `uv` plugin; dependencies
@@ -44,9 +44,9 @@ Cross-model with COS (COS in model `cos`):
 juju offer cos.prometheus:metrics-endpoint prometheus-scrape
 juju offer cos.grafana:grafana-dashboard grafana-dashboards
 juju offer cos.loki:logging loki-logging
-juju integrate kaldrivon-smo-observability-k8s admin/cos.prometheus-scrape
-juju integrate kaldrivon-smo-observability-k8s admin/cos.grafana-dashboards
-juju integrate kaldrivon-smo-observability-k8s admin/cos.loki-logging
+juju integrate smo-observability-k8s admin/cos.prometheus-scrape
+juju integrate smo-observability-k8s admin/cos.grafana-dashboards
+juju integrate smo-observability-k8s admin/cos.loki-logging
 ```
 
 When COS serves its addresses over HTTPS with a private CA (for example Traefik related to COS's `ca`), the
@@ -55,7 +55,7 @@ Loki relation if you can:
 
 ```bash
 juju offer cos.ca:send-ca-cert cos-ca
-juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
 ```
 
 Without it, Pebble reports `Cannot flush logs to target ... x509: certificate signed by unknown authority` in the
@@ -66,15 +66,15 @@ restarts the workload container once, because Pebble reads its trusted certifica
 
 ```bash
 SECRET=$(juju add-secret smo-credentials token=<TOKEN> ves-password=<OPTIONAL>)
-juju grant-secret smo-credentials kaldrivon-smo-observability-k8s
-juju config kaldrivon-smo-observability-k8s credentials-secret=$SECRET
+juju grant-secret smo-credentials smo-observability-k8s
+juju config smo-observability-k8s credentials-secret=$SECRET
 # rotation: juju update-secret smo-credentials token=<NEW>   (charm restarts the service)
 ```
 
 OAuth 2.0 instead of a static token: put the client secret under the key `client-secret` and set
-`juju config kaldrivon-smo-observability-k8s oauth2-token-url=https://<IDP>/oauth2/token oauth2-client-id=<ID> oauth2-scope="<SCOPES>"`.
+`juju config smo-observability-k8s oauth2-token-url=https://<IDP>/oauth2/token oauth2-client-id=<ID> oauth2-scope="<SCOPES>"`.
 
-The address: `juju config kaldrivon-smo-observability-k8s smo-url=https://<HOST>:<PORT>`. The connector finds
+The address: `juju config smo-observability-k8s smo-url=https://<HOST>:<PORT>`. The connector finds
 the 3GPP and TM Forum interfaces at their standard locations and reads alarms from the 3GPP Fault MnS when the
 system offers it, else from TMF642 (`fault-interface=auto`). Set `mns-root`, `tmf639-base` or `tmf642-base` only
 when the system publishes an interface somewhere else, and `fault-interface` to force one alarm standard.
@@ -82,9 +82,9 @@ when the system publishes an interface somewhere else, and `fault-interface` to 
 ## Trusting the system's certificate
 
 ```bash
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate
+juju run smo-observability-k8s/leader trust-producer-certificate
 # shows subject, validity and sha256-fingerprint; compare the fingerprint with the one the system shows
-juju run kaldrivon-smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
+juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 ```
 
 The first run reads only the certificate (no request, no token) and trusts nothing. The second run reads it
@@ -102,9 +102,9 @@ Both need the notification setup (`tls-certificates` relation, `callback-base-ur
 system over HTTPS, a token the system lets subscribe).
 
 ```bash
-juju config kaldrivon-smo-observability-k8s pm-subscribe=true      # notifyFileReady: fetch each file when announced
-juju config kaldrivon-smo-observability-k8s pm-streaming=true      # accept TS 28.532 performance streams
-juju run kaldrivon-smo-observability-k8s/leader show-stream-target # value for reportingCtrl.streamTarget
+juju config smo-observability-k8s pm-subscribe=true      # notifyFileReady: fetch each file when announced
+juju config smo-observability-k8s pm-streaming=true      # accept TS 28.532 performance streams
+juju run smo-observability-k8s/leader show-stream-target # value for reportingCtrl.streamTarget
 ```
 
 The connector never creates measurement jobs. Files and streams come from PerfMetricJobs that the operator creates on
@@ -138,14 +138,14 @@ the granularity from the distance between two period end times.
 
 ## Configuration
 
-`juju config kaldrivon-smo-observability-k8s` lists every option; mapping to the connector keys in `CONFIGURATION.md`.
+`juju config smo-observability-k8s` lists every option; mapping to the connector keys in `CONFIGURATION.md`.
 
 ## Actions (all read-only toward the producer)
 
 `check-connectivity`, `discover-capabilities`, `show-enabled-interfaces`, `validate-config`,
 `show-collection-statistics`, `show-subscription-status`, `reconcile-alarms`, `show-standards-coverage`,
 `diagnostic-report`, `trust-producer-certificate`, `forget-producer-certificate` (these two change only the
-connector's own trust store). Example: `juju run kaldrivon-smo-observability-k8s/0 diagnostic-report`.
+connector's own trust store). Example: `juju run smo-observability-k8s/0 diagnostic-report`.
 
 ## Status
 
@@ -162,9 +162,23 @@ connector's own trust store). Example: `juju run kaldrivon-smo-observability-k8s
 
 ## Upgrade and rollback
 
+#### Installations from before the rename
+
+Until 2026-12-16 the charm was published as `kaldrivon-smo-observability-k8s`. It is the same charm under a new name
+(Charmhub charm names may not contain the publisher). Move an existing application to it in place, without
+redeploying or losing relations, secrets or the trusted certificate:
+
 ```bash
-juju refresh kaldrivon-smo-observability-k8s --path ./kaldrivon-smo-observability-k8s_amd64.charm --resource connector-image=<NEW_IMAGE>
-juju refresh kaldrivon-smo-observability-k8s --path ./<PREVIOUS>.charm --resource connector-image=<PREVIOUS_IMAGE>   # rollback
+juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge
+```
+
+The application keeps its name (`kaldrivon-smo-observability-k8s`), so use that name in `juju config`, `juju run`
+and `juju integrate`. The lab installer (`install-lab.sh`) does this switch by itself when it finds the old charm.
+
+
+```bash
+juju refresh smo-observability-k8s --path ./smo-observability-k8s_amd64.charm --resource connector-image=<NEW_IMAGE>
+juju refresh smo-observability-k8s --path ./<PREVIOUS>.charm --resource connector-image=<PREVIOUS_IMAGE>   # rollback
 ```
 
 The connector keeps no state that a new version must migrate (only the optional subscription record).

@@ -44,26 +44,26 @@ the SMO never told us; the list read found it. That is how GAP-15, GAP-16 and GA
 
 ```logql
 # all events from the connector in the smo model
-{juju_model="smo", juju_application="kaldrivon-smo-observability-k8s"} | json | event=~"alarm\\..*"
+{juju_model="smo", juju_application="smo-observability-k8s"} | json | event=~"alarm\\..*"
 
 # the life of one alarm
-{juju_application="kaldrivon-smo-observability-k8s"} | json | alarmId="73"
+{juju_application="smo-observability-k8s"} | json | alarmId="73"
 
 # clears the SMO did not notify (found by the list read)
-{juju_application="kaldrivon-smo-observability-k8s"} | json | event="alarm.cleared" | reason="reconciled"
+{juju_application="smo-observability-k8s"} | json | event="alarm.cleared" | reason="reconciled"
 
 # count of such corrections per hour
-sum by (source) (count_over_time({juju_application="kaldrivon-smo-observability-k8s"} | json | reason="reconciled" [1h]))
+sum by (source) (count_over_time({juju_application="smo-observability-k8s"} | json | reason="reconciled" [1h]))
 
 # warnings and errors only
-{juju_application="kaldrivon-smo-observability-k8s"} | json | level=~"warning|error"
+{juju_application="smo-observability-k8s"} | json | level=~"warning|error"
 ```
 
 `{...}` selects **streams** by Loki labels (here the Juju topology COS adds). `| json` parses the line so its fields
 can be filtered. Keep stream labels few (topology only); filter on parsed fields.
 
 The stream labels were checked in the user's lab (COS Lite, December 2026). Every line carries `charm`, `job`
-(`juju_smo_<model uuid prefix>_kaldrivon-smo-observability-k8s`), `juju_application`, `juju_model`,
+(`juju_smo_<model uuid prefix>_smo-observability-k8s`), `juju_application`, `juju_model`,
 `juju_model_uuid`, `juju_unit` and `product="Juju"`, set by the charm library when it configures Pebble's log
 forwarding (Grafana listed nine common labels in all; the others come from Loki itself). Grafana also detects `level` from the JSON (the "info" series in the log volume chart).
 
@@ -75,7 +75,7 @@ Explore is Grafana's page for ad-hoc queries; dashboards are built from the same
 2. Data source dropdown at the top left: the one ending in `_loki`
    (`juju_cos_<uuid>_loki` in COS Lite).
 3. In the query box, switch from **Builder** to **Code** (top right of the box) and type a query, for example
-   `{juju_application="kaldrivon-smo-observability-k8s"}`.
+   `{juju_application="smo-observability-k8s"}`.
 4. Time range at the top right (for example **Last 15 minutes**), then **Run query** or Shift+Enter.
 
 You get a **log volume** bar chart (lines per time slot, coloured by level) and the lines themselves, newest first,
@@ -91,7 +91,7 @@ The connector writes to standard output; Pebble collects it and pushes it to the
 gives. If that push fails, Pebble writes the reason to the container's own log, not to `pebble logs`:
 
 ```bash
-sudo k8s kubectl -n smo logs kaldrivon-smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3
+sudo k8s kubectl -n smo logs smo-observability-k8s-0 -c connector --tail=3000 | grep -i flush | tail -3
 ```
 
 In the lab this showed, every few seconds:
@@ -110,7 +110,7 @@ The fix is the standard way Juju charms receive a CA, the `certificate_transfer`
 
 ```bash
 juju offer cos.ca:send-ca-cert cos-ca
-juju integrate kaldrivon-smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
+juju integrate smo-observability-k8s:receive-ca-cert admin/cos.cos-ca
 ```
 
 The charm writes the CA to `/etc/ssl/certs/` in the workload container. Go reads that folder only once, the first
