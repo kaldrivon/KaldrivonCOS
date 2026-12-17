@@ -11,13 +11,11 @@ of their infrastructure, without vendor-specific integrations.
 **Read-only by design.** The connector never acknowledges or clears alarms, never changes configuration and never
 creates measurement jobs. It verifies TLS on every connection, and keeps its credentials in a Juju secret.
 
-| Standard | Used for |
-|---|---|
-| 3GPP TS 28.532 Fault Supervision MnS, or TM Forum TMF642 | alarms (list, counts, optional notifications) |
-| 3GPP TS 28.532 file data reporting MnS + TS 32.435 files; TS 28.532 streaming | performance measurements |
-| TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only) | network function inventory and locations |
-| 3GPP TS 28.312 intent reports | intent fulfilment |
-| ONAP VES 7.x | measurement and fault events pushed by the system (optional) |
+- 3GPP TS 28.532 Fault Supervision MnS, or TM Forum TMF642: alarms (list, counts, optional notifications)
+- 3GPP TS 28.532 file data reporting MnS + TS 32.435 files; TS 28.532 streaming: performance measurements
+- TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only): network function inventory and locations
+- 3GPP TS 28.312 intent reports: intent fulfilment
+- ONAP VES 7.x: measurement and fault events pushed by the system (optional)
 
 ## Requirements
 
@@ -84,13 +82,11 @@ Function Inventory* the three network functions, and *08 Geographic Network Over
 Every endpoint is optional: the charm reaches `active` without any of them and keeps collecting when one is
 removed.
 
-| Endpoint | Interface | Integrate with | What happens |
-|---|---|---|---|
-| `metrics-endpoint` (provides) | `prometheus_scrape` | `prometheus-k8s` | Prometheus scrapes port 8080 `/metrics` on every unit and receives the charm's alert rules (critical alarms, alarm storms, interface down, stale data, …) |
-| `grafana-dashboard` (provides) | `grafana_dashboard` | `grafana-k8s` | Nine dashboards appear in Grafana (a tenth with `cross-domain-dashboard=true`) |
-| `logging` (requires) | `loki_push_api` | `loki-k8s` | Pebble forwards the connector's structured events and logs to Loki |
-| `certificates` (requires) | `tls-certificates` | `self-signed-certificates`, Vault, … | Certificate for the HTTPS port 8443 that receives notifications, measurement streams and VES. Needed for `fault-subscribe`, `pm-subscribe` and `pm-streaming` |
-| `receive-ca-cert` (requires) | `certificate_transfer` | the CA behind COS's HTTPS addresses (`send-ca-cert`) | The charm installs that CA so Pebble can push logs to an HTTPS Loki address. Without it such pushes fail with `x509: certificate signed by unknown authority` |
+- `metrics-endpoint` (provides). Interface: `prometheus_scrape`. Integrate with: `prometheus-k8s`. Prometheus scrapes port 8080 `/metrics` on every unit and receives the charm's alert rules (critical alarms, alarm storms, interface down, stale data and more).
+- `grafana-dashboard` (provides). Interface: `grafana_dashboard`. Integrate with: `grafana-k8s`. Nine dashboards appear in Grafana (a tenth with `cross-domain-dashboard=true`)
+- `logging` (requires). Interface: `loki_push_api`. Integrate with: `loki-k8s`. Pebble forwards the connector's structured events and logs to Loki
+- `certificates` (requires). Interface: `tls-certificates`. Integrate with: `self-signed-certificates`, Vault or another TLS provider. Certificate for the HTTPS port 8443 that receives notifications, measurement streams and VES. Needed for `fault-subscribe`, `pm-subscribe` and `pm-streaming`
+- `receive-ca-cert` (requires). Interface: `certificate_transfer`. Integrate with: the CA behind COS's HTTPS addresses (`send-ca-cert`). The charm installs that CA so Pebble can push logs to an HTTPS Loki address. Without it such pushes fail with `x509: certificate signed by unknown authority`
 
 Same model:
 
@@ -123,16 +119,14 @@ trusted certificates only at its first connection). Relation details for charm a
 Usually two options are enough: `smo-url` and `credentials-secret`. `juju config smo-observability-k8s`
 lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
 
-| Need | Options |
-|---|---|
-| The system publishes an interface somewhere other than the standard location | `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name` |
-| Force one alarm standard | `fault-interface` (`auto`, `3gpp-fault-mns`, `tmf642-alarm-management`) |
-| OAuth 2.0 instead of a static token | `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret |
-| Live notifications, files as soon as ready, streams | `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming` |
-| VES events | `ves-enabled`, `ves-user`; key `ves-password` in the secret |
-| Fewer series | `measurement-allowlist`, `max-pm-series`, `pm-per-object` |
-| Reach the system through the model's web proxy | `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`) |
-| Active-standby | `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit` |
+- The system publishes an interface somewhere other than the standard location: `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name`
+- Force one alarm standard: `fault-interface` (`auto`, `3gpp-fault-mns`, `tmf642-alarm-management`)
+- OAuth 2.0 instead of a static token: `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret
+- Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`
+- VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret
+- Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`
+- Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
+- Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`
 
 Juju's own model settings (logging of the charm itself, proxies for downloads) stay in `juju model-config`; the
 charm has no options that duplicate them. `log-level` sets the connector's log level, not the charm's.
@@ -142,34 +136,30 @@ charm has no options that duplicate them. `log-level` sets the connector's log l
 All are read-only toward the management system. `trust-producer-certificate` and `forget-producer-certificate`
 change only the connector's own trust store.
 
-| Action | Shows |
-|---|---|
-| `check-connectivity` | each configured interface: reachable, authorised, offered |
-| `discover-capabilities` | which standard interfaces the system offers |
-| `show-enabled-interfaces` | which adapters the configuration turns on |
-| `validate-config` | whether the rendered connector configuration is valid |
-| `show-collection-statistics`, `show-subscription-status` | collection, notification, file and stream counters |
-| `reconcile-alarms` | re-reads the full alarm list now |
-| `show-standards-coverage` | the standard behind each interface and its status |
-| `show-stream-target` | the value for a PerfMetricJob's `streamTarget` |
-| `diagnostic-report` | configuration (without secrets), capabilities and counters, for support |
-| `trust-producer-certificate` [`fingerprint`] | the system's certificate; with `fingerprint`, trusts it |
-| `forget-producer-certificate` | removes the trusted certificate |
+- `check-connectivity`: whether each configured interface is reachable, authorised and offered
+- `discover-capabilities`: which standard interfaces the system offers
+- `show-enabled-interfaces`: which adapters the configuration turns on
+- `validate-config`: whether the rendered connector configuration is valid
+- `show-collection-statistics`, `show-subscription-status`: collection, notification, file and stream counters
+- `reconcile-alarms`: re-reads the full alarm list now
+- `show-standards-coverage`: the standard behind each interface and its status
+- `show-stream-target`: the value for a PerfMetricJob's `streamTarget`
+- `diagnostic-report`: configuration (without secrets), capabilities and counters, for support
+- `trust-producer-certificate` [`fingerprint`]: the system's certificate; with `fingerprint`, trusts it
+- `forget-producer-certificate`: removes the trusted certificate
 
 ## Status
 
-| Status | Meaning and what to do |
-|---|---|
-| blocked `set smo-url …` | no address configured |
-| blocked `set credentials-secret …` / `credentials-secret not found …` / `… has no token value` | create the secret, grant it, set the option |
-| blocked `… must start with https://` | the connector talks only HTTPS |
-| blocked `fault-subscribe needs TLS: …` | integrate `certificates` |
-| waiting / maintenance | the connector is starting |
-| active `certificate not trusted: …` | run `trust-producer-certificate` (see Deploy) |
-| active `certificate changed or no longer trusted: …` | the system presents another certificate: compare its fingerprint, then trust it again |
-| active `degraded: <interfaces>` | those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why |
-| active `N interface(s) available` | collecting |
-| active `standby` | another unit is active (`ha-mode=kubernetes-lease`) |
+- blocked `set smo-url …`: no address configured
+- blocked `set credentials-secret …` / `credentials-secret not found …` / `… has no token value`: create the secret, grant it, set the option
+- blocked `… must start with https://`: the connector talks only HTTPS
+- blocked `fault-subscribe needs TLS: …`: integrate `certificates`
+- waiting / maintenance: the connector is starting
+- active `certificate not trusted: …`: run `trust-producer-certificate` (see Deploy)
+- active `certificate changed or no longer trusted: …`: the system presents another certificate: compare its fingerprint, then trust it again
+- active `degraded: <interfaces>`: those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why
+- active `N interface(s) available`: collecting
+- active `standby`: another unit is active (`ha-mode=kubernetes-lease`)
 
 More: [TROUBLESHOOTING](https://github.com/kaldrivon/KaldrivonCOS/blob/main/docs/TROUBLESHOOTING.md).
 
