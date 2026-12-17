@@ -234,7 +234,7 @@
         "graphMode": "none",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }

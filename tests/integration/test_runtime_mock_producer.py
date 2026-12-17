@@ -88,6 +88,22 @@ async def test_source_down_keeps_inventory_and_marks_provmns_unreachable(produce
     await rt.client.aclose()
 
 
+async def test_started_while_source_down_reports_down_not_zero(producer, runtime_factory):
+    producer.raise_alarm(f"{DU},NRCellDU=1", "CRITICAL")
+    producer.unavailable = True
+    rt = runtime_factory()
+    await rt.rediscover()
+    up = {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}
+    assert up["3gpp-fault-mns"] == 0 and up["tmf639-resource-inventory"] == 0
+    assert samples(rt, "smo_alarms_active") == []                 # never read: no counts, not zeros
+    producer.unavailable = False
+    await rt.rediscover()
+    await rt.sync_alarms()
+    act = {l["severity"]: v for l, v in samples(rt, "smo_alarms_active")}
+    assert act["CRITICAL"] == 1 and act["MAJOR"] == 0
+    await rt.client.aclose()
+
+
 async def test_pm_files_processed_once(producer, runtime_factory):
     producer.add_file("A20261213.1000+0000-1015+0000_DU-1.xml", (FIX / "pm_measTypes_list.xml").read_bytes())
     producer.add_file("bad.xml", b"<notpm/>")

@@ -242,7 +242,7 @@
         "displayMode": "basic",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -363,7 +363,7 @@
         "displayMode": "basic",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -406,7 +406,7 @@
         "graphMode": "none",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }

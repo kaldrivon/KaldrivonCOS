@@ -101,6 +101,8 @@ class StateCollector(Collector):
         sync = GaugeMetricFamily("smo_alarm_last_reconcile_timestamp_seconds", "Last successful full alarm-list sync",
                                  labels=["source"])
         for store in rt.alarm_stores():
+            if not store.last_sync and not store.active:
+                continue      # alarm list not read yet (e.g. just started while the source is down): no counts, not zeros
             counts = {s: 0 for s in ACTIVE_SEVERITIES}
             un = {s: 0 for s in ACTIVE_SEVERITIES}
             old: dict[str, float] = {}

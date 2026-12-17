@@ -141,7 +141,7 @@
         "textMode": "value_and_name",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -149,7 +149,7 @@
     {
       "type": "stat",
       "title": "Last successful contact",
-      "description": "Seconds since any standardized interface of the management system last answered. Orange after 10 minutes, red after 30 (example thresholds).",
+      "description": "Seconds since any standardized interface of the management system last answered. Orange after 10 minutes, red after 30 (example thresholds). 'No data': nothing has answered since the connector last started.",
       "id": 4,
       "datasource": {
         "type": "prometheus",
@@ -206,7 +206,7 @@
         "textMode": "value_and_name",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -278,7 +278,7 @@
         "graphMode": "area",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -337,7 +337,7 @@
         "graphMode": "area",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -396,7 +396,7 @@
         "graphMode": "area",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -455,7 +455,7 @@
         "graphMode": "area",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }
@@ -669,7 +669,7 @@
         "graphMode": "none",
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ]
         }
       }

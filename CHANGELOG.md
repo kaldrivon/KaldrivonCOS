@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-17
+
+- A connector that starts while the management system cannot be reached (down, or its certificate not trusted)
+  now shows every interface as not reachable and dashboard 01 as Connection: DOWN. Before, the overview could keep
+  showing CONNECTED and alarm counts of 0.
+- Alarm counts appear only after the alarm list has been read once; until then the alarm tiles show "No data"
+  instead of 0.
+- Dashboard tiles show the current value, or "No data", instead of the last value from before a restart.
+
 ## 0.1.1 — 2026-12-17
 
 - Dashboard 01 Network Operations Overview starts with the connection to the management system: CONNECTED or

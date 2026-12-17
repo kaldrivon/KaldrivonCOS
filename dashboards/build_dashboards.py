@@ -139,7 +139,7 @@ def freshness_panel(d: D, title: str, metric: str, w=6):
     d.panel("stat", title, [q(f"time() - max({metric}{{source=~\"$source\"}})")], w=w, h=4, unit="s",
             thresholds=FRESH, description="Seconds since the connector last received this data. Orange after 10 "
             "minutes, red after 30 (example thresholds; set them to your collection intervals).",
-            options={"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}})
+            options={"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
 
 
 # ---------------------------------------------------------------------------------------------- 01 overview
@@ -154,7 +154,7 @@ def overview() -> D:
                 "1": {"text": "CONNECTED", "color": "green"},
                 "0": {"text": "DOWN: no interface answers", "color": "red"}}}]},
             options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
-                     "reduceOptions": {"calcs": ["lastNotNull"]}},
+                     "reduceOptions": {"calcs": ["last"]}},
             description="CONNECTED when at least one standardized interface of the management system answered the "
             "connector's last request. While DOWN, the figures below are the last ones read and do not change; "
             "dashboard 20 shows which interface fails.")
@@ -163,14 +163,15 @@ def overview() -> D:
                                                    "{{source}}")],
             w=12, h=4, unit="s", thresholds=FRESH,
             options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
-                     "reduceOptions": {"calcs": ["lastNotNull"]}},
+                     "reduceOptions": {"calcs": ["last"]}},
             description="Seconds since any standardized interface of the management system last answered. Orange "
-            "after 10 minutes, red after 30 (example thresholds).")
+            "after 10 minutes, red after 30 (example thresholds). 'No data': nothing has answered since the connector "
+            "last started.")
     d.row("Faults")
     for s, c in SEV[:4]:
         d.panel("stat", f"{s.title()} alarms", [q(f'sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
                 w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": c, "value": 1}],
-                options={"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
+                options={"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["last"]}},
                 description=f"Active alarms with perceivedSeverity {s}, as last read. While Connection is DOWN this "
                 "is the count from before the connection was lost.")
     d.row("Network")
@@ -202,15 +203,15 @@ def fault() -> D:
     d.panel("bargauge", "Active alarms by severity",
             [inst_series('sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
-                                                          "reduceOptions": {"calcs": ["lastNotNull"]}},
+                                                          "reduceOptions": {"calcs": ["last"]}},
             transformations=[{"id": "reduce", "options": {}}] and None)
     d.panel("bargauge", "Unacknowledged alarms by severity",
             [inst_series('sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
-                                                          "reduceOptions": {"calcs": ["lastNotNull"]}})
+                                                          "reduceOptions": {"calcs": ["last"]}})
     d.panel("stat", "Oldest active alarm", [q('time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~"$source",severity=~"$severity"})')],
             w=8, h=7, unit="s", description="Age of the oldest active alarm in the selection.",
-            options={"graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}})
+            options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
     d.row("Per network function")
     d.panel("table", "Active alarms per network function",
             [inst('sum by (nf, severity) (smo_alarms_active_by_nf{source=~"$source",nf=~"$nf",severity=~"$severity"})')],
@@ -238,10 +239,10 @@ def alarm_analysis() -> D:
           DS_VARS + [SOURCE])
     d.panel("stat", "Mean time to clear (24 h)", [q('sum(increase(smo_alarm_time_to_clear_seconds_sum{source=~"$source"}[24h])) / '
                                                      'sum(increase(smo_alarm_time_to_clear_seconds_count{source=~"$source"}[24h]))')],
-            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}})
+            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
     d.panel("stat", "Mean time to acknowledge (24 h)", [q('sum(increase(smo_alarm_time_to_acknowledge_seconds_sum{source=~"$source"}[24h])) / '
                                                            'sum(increase(smo_alarm_time_to_acknowledge_seconds_count{source=~"$source"}[24h]))')],
-            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"]}})
+            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
     d.panel("stat", "New alarms (1 h)", [q('round(sum(increase(smo_alarm_events_total{source=~"$source",event="new",reason!="initial_sync"}[1h])))')],
             w=6, h=5, thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 50}, {"color": "red", "value": 200}],
             description="Storm indicator. 50 / 200 per hour are example thresholds.", options={"colorMode": "background"})
