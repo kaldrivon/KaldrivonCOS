@@ -148,12 +148,31 @@ def overview() -> D:
           "Supervision MnS), managed elements (TM Forum TMF639 / 3GPP ProvMnS), intent fulfilment (TS 28.312) and "
           "the connector's view of interface reachability. Missing data is shown as 'No data', never as healthy.",
           DS_VARS + [SOURCE])
+    d.row("Management system")
+    d.panel("stat", "Connection", [q('max by (source) (smo_interface_up{source=~"$source"})', "{{source}}")],
+            w=12, h=4, field_extra={"mappings": [{"type": "value", "options": {
+                "1": {"text": "CONNECTED", "color": "green"},
+                "0": {"text": "DOWN: no interface answers", "color": "red"}}}]},
+            options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
+                     "reduceOptions": {"calcs": ["lastNotNull"]}},
+            description="CONNECTED when at least one standardized interface of the management system answered the "
+            "connector's last request. While DOWN, the figures below are the last ones read and do not change; "
+            "dashboard 20 shows which interface fails.")
+    d.panel("stat", "Last successful contact", [q('time() - max by (source) '
+                                                   '(smo_interface_last_success_timestamp_seconds{source=~"$source"})',
+                                                   "{{source}}")],
+            w=12, h=4, unit="s", thresholds=FRESH,
+            options={"colorMode": "background", "graphMode": "none", "textMode": "value_and_name",
+                     "reduceOptions": {"calcs": ["lastNotNull"]}},
+            description="Seconds since any standardized interface of the management system last answered. Orange "
+            "after 10 minutes, red after 30 (example thresholds).")
     d.row("Faults")
     for s, c in SEV[:4]:
         d.panel("stat", f"{s.title()} alarms", [q(f'sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
                 w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": c, "value": 1}],
                 options={"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
-                description=f"Active alarms with perceivedSeverity {s}.")
+                description=f"Active alarms with perceivedSeverity {s}, as last read. While Connection is DOWN this "
+                "is the count from before the connection was lost.")
     d.row("Network")
     d.panel("stat", "Managed elements", [q('count(smo_managed_element_info{source=~"$source"})')], w=6, h=4,
             description="Network functions known from standardized inventory.")
@@ -413,7 +432,9 @@ def standards() -> D:
                                  "Value #C": "Seconds since last success"}}}],
             overrides=[{"matcher": {"id": "byRegexp", "options": "Offered|Reachable"}, "properties": [
                 {"id": "mappings", "value": [{"type": "value", "options": {"1": {"text": "YES", "color": "green"},
-                                                                           "0": {"text": "NO", "color": "red"}}}]},
+                                                                           "0": {"text": "NO", "color": "red"}}},
+                                             {"type": "special", "options": {"match": "null", "result": {
+                                                 "text": "-", "color": "transparent"}}}]},
                 {"id": "custom.cellOptions", "value": {"type": "color-background"}}]},
                 {"matcher": {"id": "byName", "options": "Seconds since last success"}, "properties": [{"id": "unit", "value": "s"}]}])
     d.panel("text", "Interface reference", [], w=24, h=9, ds=None, options={"mode": "markdown", "content": (
@@ -425,8 +446,10 @@ def standards() -> D:
         "| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n"
         "| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n"
         "| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n\n"
-        "An interface shown as not offered is either not provided by this management system or not configured in "
-        "the connector; the connector collects through the others.")})
+        "An interface shown as not offered is not provided by this management system, not configured in the "
+        "connector, or cannot be reached right now (then Reachable is NO too); the connector collects through the "
+        "others. '-' under Reachable: the connector sends no requests to that interface (not configured, or the "
+        "management system sends to the connector, as with VES).")})
     d.panel("timeseries", "Reachability history", [q('smo_interface_up{source=~"$source"}', "{{interface}}")], w=24, h=8,
             field_extra={"min": 0, "max": 1, "custom": {"lineInterpolation": "stepAfter"}})
     return d

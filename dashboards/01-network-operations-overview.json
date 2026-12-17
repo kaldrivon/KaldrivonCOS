@@ -76,7 +76,7 @@
   "panels": [
     {
       "type": "row",
-      "title": "Faults",
+      "title": "Management system",
       "id": 2,
       "collapsed": false,
       "gridPos": {
@@ -89,8 +89,8 @@
     },
     {
       "type": "stat",
-      "title": "Critical alarms",
-      "description": "Active alarms with perceivedSeverity CRITICAL.",
+      "title": "Connection",
+      "description": "CONNECTED when at least one standardized interface of the management system answered the connector's last request. While DOWN, the figures below are the last ones read and do not change; dashboard 20 shows which interface fails.",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -99,6 +99,143 @@
       "gridPos": {
         "x": 0,
         "y": 1,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "max by (source) (smo_interface_up{source=~\"$source\"})",
+          "legendFormat": "{{source}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "CONNECTED",
+                  "color": "green"
+                },
+                "0": {
+                  "text": "DOWN: no interface answers",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Last successful contact",
+      "description": "Seconds since any standardized interface of the management system last answered. Orange after 10 minutes, red after 30 (example thresholds).",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "time() - max by (source) (smo_interface_last_success_timestamp_seconds{source=~\"$source\"})",
+          "legendFormat": "{{source}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 600
+              },
+              {
+                "color": "red",
+                "value": 1800
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Faults",
+      "id": 5,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Critical alarms",
+      "description": "Active alarms with perceivedSeverity CRITICAL, as last read. While Connection is DOWN this is the count from before the connection was lost.",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -149,15 +286,15 @@
     {
       "type": "stat",
       "title": "Major alarms",
-      "description": "Active alarms with perceivedSeverity MAJOR.",
-      "id": 4,
+      "description": "Active alarms with perceivedSeverity MAJOR, as last read. While Connection is DOWN this is the count from before the connection was lost.",
+      "id": 7,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 6,
-        "y": 1,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -208,15 +345,15 @@
     {
       "type": "stat",
       "title": "Minor alarms",
-      "description": "Active alarms with perceivedSeverity MINOR.",
-      "id": 5,
+      "description": "Active alarms with perceivedSeverity MINOR, as last read. While Connection is DOWN this is the count from before the connection was lost.",
+      "id": 8,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 12,
-        "y": 1,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -267,15 +404,15 @@
     {
       "type": "stat",
       "title": "Warning alarms",
-      "description": "Active alarms with perceivedSeverity WARNING.",
-      "id": 6,
+      "description": "Active alarms with perceivedSeverity WARNING, as last read. While Connection is DOWN this is the count from before the connection was lost.",
+      "id": 9,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 18,
-        "y": 1,
+        "y": 6,
         "w": 6,
         "h": 4
       },
@@ -326,11 +463,11 @@
     {
       "type": "row",
       "title": "Network",
-      "id": 7,
+      "id": 10,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 10,
         "w": 24,
         "h": 1
       },
@@ -340,14 +477,14 @@
       "type": "stat",
       "title": "Managed elements",
       "description": "Network functions known from standardized inventory.",
-      "id": 8,
+      "id": 11,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 11,
         "w": 6,
         "h": 4
       },
@@ -375,14 +512,14 @@
       "type": "stat",
       "title": "Operationally disabled",
       "description": "Managed elements whose standardized operational state is disabled.",
-      "id": 9,
+      "id": 12,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 6,
-        "y": 6,
+        "y": 11,
         "w": 6,
         "h": 4
       },
@@ -426,14 +563,14 @@
       "type": "stat",
       "title": "Intents not fulfilled",
       "description": "Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports).",
-      "id": 10,
+      "id": 13,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 11,
         "w": 6,
         "h": 4
       },
@@ -477,14 +614,14 @@
       "type": "stat",
       "title": "Alarm data age",
       "description": "Seconds since the connector last received this data. Orange after 10 minutes, red after 30 (example thresholds; set them to your collection intervals).",
-      "id": 11,
+      "id": 14,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 18,
-        "y": 6,
+        "y": 11,
         "w": 6,
         "h": 4
       },
@@ -540,11 +677,11 @@
     {
       "type": "row",
       "title": "Trends",
-      "id": 12,
+      "id": 15,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 15,
         "w": 24,
         "h": 1
       },
@@ -554,14 +691,14 @@
       "type": "timeseries",
       "title": "Active alarms by severity",
       "description": "",
-      "id": 13,
+      "id": 16,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -671,14 +808,14 @@
       "type": "timeseries",
       "title": "Standardized interface reachability",
       "description": "1 = last request succeeded. Reachability from the connector only; not the producer's internal health.",
-      "id": 14,
+      "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 12,
-        "y": 11,
+        "y": 16,
         "w": 12,
         "h": 8
       },

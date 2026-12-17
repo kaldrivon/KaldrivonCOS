@@ -66,6 +66,28 @@ async def test_inventory_tmf639_plus_provmns_allowlist(producer, runtime_factory
     await rt.client.aclose()
 
 
+async def test_source_down_keeps_inventory_and_marks_provmns_unreachable(producer, runtime_factory):
+    producer.add_nf(DU, "DU-1", "O-DU")
+    producer.add_nf(CU, "CUCP-1", "O-CU-CP")
+    rt = runtime_factory()
+    await rt.rediscover()
+    assert await rt.sync_inventory() == 2
+    up = lambda: {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}            # noqa: E731
+    offered = lambda: {l["interface"]: v for l, v in samples(rt, "smo_interface_supported")}  # noqa: E731
+    assert up()["3gpp-prov-mns"] == 1 and offered()["3gpp-prov-mns"] == 1
+    producer.unavailable = True
+    await rt.rediscover()
+    assert await rt.sync_inventory() == 2                         # known network functions kept, not removed
+    assert not rt.sink.events("inventory.removed")
+    assert up()["3gpp-prov-mns"] == 0 and offered()["3gpp-prov-mns"] == 0
+    assert rt.capabilities["3gpp-prov-mns"].status == "unavailable"
+    producer.unavailable = False
+    await rt.rediscover()
+    assert await rt.sync_inventory() == 2
+    assert up()["3gpp-prov-mns"] == 1 and offered()["3gpp-prov-mns"] == 1
+    await rt.client.aclose()
+
+
 async def test_pm_files_processed_once(producer, runtime_factory):
     producer.add_file("A20261213.1000+0000-1015+0000_DU-1.xml", (FIX / "pm_measTypes_list.xml").read_bytes())
     producer.add_file("bad.xml", b"<notpm/>")

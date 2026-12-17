@@ -39,7 +39,8 @@ Threshold is an example; tune it.
 `SmoInterfaceUnavailable` / `smo_interface_up == 0`. Loki `collection.failed` gives the reason:
 `ConnectError` (network, DNS, firewall, SMO down), `ConnectTimeout`, `http_5xx` (producer error),
 `tls_error` (see Certificates). An outbound proxy set through `HTTPS_PROXY` is used by the connector; add the SMO's
-addresses to `NO_PROXY` when it must be reached directly. From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
+addresses to `NO_PROXY` when it must be reached directly. When every interface fails, dashboard 01 shows **Connection: DOWN** and its alarm
+figures stay at the last values read; the network functions already known are kept until the connection is back. From the pod: `python3 -c "import socket;socket.create_connection(('<host>',<port>),5)"`.
 
 ## Authentication
 `SmoAuthenticationFailing`: HTTP 401/403. Token revoked or wrong scope. Rotate: `juju update-secret

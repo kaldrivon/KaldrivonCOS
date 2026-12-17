@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 — 2026-12-17
+
+- Dashboard 01 Network Operations Overview starts with the connection to the management system: CONNECTED or
+  DOWN, and the time since it last answered. While it is down, the alarm figures are the last ones read.
+- When the management system goes down, the Provisioning MnS interface now shows as not offered and not reachable
+  like the others (before, it kept showing YES on dashboard 20). Dashboard 20 shows "-" instead of a green "No data"
+  for interfaces the connector sends no requests to.
+- When the network function list cannot be read (management system down), the connector keeps the network
+  functions it knows instead of reporting all of them as removed.
+
 ## 0.1.0 — 2026-12-16
 
 Charmhub `smo-observability-k8s` on `latest/stable`: revision 3 (image resource r1), then revision 4 (r2: charm page

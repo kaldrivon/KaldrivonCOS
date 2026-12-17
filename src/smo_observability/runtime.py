@@ -39,6 +39,7 @@ from .security.http import GuardedClient, is_tls_error
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
+MNS_PROBED = ("3gpp-fault-mns", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
@@ -133,9 +134,15 @@ class Runtime:
     # ------------------------------------------------------------------ discovery
     async def rediscover(self) -> dict[str, Capability]:
         caps = await discover(self.settings, self.client)
+        # ProvMnS has no probe of its own and shares the MnS host with Fault and file data reporting: when those
+        # could not be reached at all, neither can ProvMnS, whatever an earlier read found.
+        mns_down = [c for k, c in caps.items() if k in MNS_PROBED and c.url]
+        mns_down = mns_down[0] if mns_down and all(c.status in TRANSIENT | {"tls_error"} for c in mns_down) else None
         for k, c in caps.items():
             prev = self.capabilities.get(k)
-            if k == PROV_IF and prev is not None and prev.status in ("supported", "not_offered", "unauthorized"):
+            if k == PROV_IF and mns_down is not None and c.url:
+                c = Capability(PROV_IF, c.standard, c.url, mns_down.status, mns_down.detail, c.checked)
+            elif k == PROV_IF and prev is not None and prev.status in ("supported", "not_offered", "unauthorized"):
                 c = prev                                              # keep what the reads found
             caps[k] = c
             self.m.interface_supported.labels(self.settings.source.id, k).set(
@@ -158,6 +165,7 @@ class Runtime:
     async def sync_inventory(self) -> int:
         s = self.settings
         found: dict[str, ManagedElement] = {}
+        list_failed = False                                 # the network function list could not be read this cycle
         if self.tmf639 and self.supported(TMF639_IF):
             try:
                 for r in await self._timed(TMF639_IF, self.tmf639.logical_resources):
@@ -170,6 +178,10 @@ class Runtime:
                 self._ok(TMF639_IF)
             except Exception as e:  # noqa: BLE001
                 self._fail(TMF639_IF, e)
+                list_failed = True
+        elif self.tmf639 and self.capabilities.get(TMF639_IF) and \
+                self.capabilities[TMF639_IF].status in TRANSIENT | {"tls_error"}:
+            list_failed = True                              # discovery found the list unreachable: not read now
         enumerated: set[str] = set()
         if self.prov:
             for cdn in s.inventory.container_dns:
@@ -182,6 +194,12 @@ class Runtime:
                     self._ok(PROV_IF)
                 except Exception as ex:  # noqa: BLE001
                     self._fail(PROV_IF, ex)
+                    list_failed = True
+        if list_failed:
+            # Keep the network functions we already know instead of reporting them all as removed; their
+            # attributes are still read below, so a source that is down shows ProvMnS as unreachable too.
+            for dn, known in self.inventory.elements.items():
+                found.setdefault(dn, known)
         for dn in s.inventory.dns:
             found.setdefault(dn, ManagedElement(dn=dn, name=dn.rsplit("=", 1)[-1], origin="config"))
         if self.prov and found and self.capabilities.get(PROV_IF, Capability("", "", None, "pending")).status != "not_offered":

@@ -38,6 +38,7 @@ class MockProducer:
         self.mois: dict[str, dict] = {}
         self.resources: list[dict] = []
         self.fail_next = 0            # answer 500 to that many requests
+        self.unavailable = False      # answer 503 to everything (management system down behind its front end)
         self.rate_limit_next = 0      # answer 429 (Retry-After: 1) to that many requests
         self.read_only = False        # the token may read but not subscribe (403 on POST /subscriptions)
         self.requests: list[tuple[str, str]] = []
@@ -87,6 +88,8 @@ class MockProducer:
             if self.rate_limit_next:
                 self.rate_limit_next -= 1
                 return JSONResponse({"error": {"code": "RATE_LIMITED"}}, 429, headers={"Retry-After": "1"})
+            if self.unavailable:
+                return JSONResponse({"error": {"errorInfo": "down"}}, 503)
             if self.fail_next:
                 self.fail_next -= 1
                 return JSONResponse({"error": {"errorInfo": "boom"}}, 500)
