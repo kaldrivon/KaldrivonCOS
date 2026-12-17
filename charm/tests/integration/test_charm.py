@@ -33,9 +33,12 @@ READY = re.compile(r"^\d+ interface\(s\) available$")
 
 # ---------------------------------------------------------------------------------------------------------- helpers
 def address(juju: jubilant.Juju, unit: str) -> str:
-    """Pod address of a unit (reachable from the host on MicroK8s)."""
+    """Pod address of a unit (reachable from the host on MicroK8s). Juju can report a unit active before it has
+    published the address, so callers inside `eventually` read it again on every try."""
     app = unit.split("/")[0]
-    return juju.status().apps[app].units[unit].address
+    addr = juju.status().apps[app].units[unit].address
+    assert addr, f"{unit} has no address yet"
+    return addr
 
 
 def http_get(url: str, headers: dict[str, str] | None = None, timeout: float = 10) -> str:
@@ -158,17 +161,19 @@ def test_prometheus_scrapes_metrics_and_loads_alert_rules(juju: jubilant.Juju, c
     juju.deploy("prometheus-k8s", "prometheus", channel=cos_channel, trust=True)
     juju.integrate(f"{APP}:metrics-endpoint", "prometheus:metrics-endpoint")
     juju.wait(lambda s: jubilant.all_active(s, APP, "prometheus"), error=jubilant.any_error)
-    base = f"http://{address(juju, 'prometheus/0')}:9090/api/v1"
     query = urllib.parse.quote(f'smo_alarms_active{{juju_application="{APP}"}}')
 
+    def api(path: str) -> dict:
+        return json.loads(http_get(f"http://{address(juju, 'prometheus/0')}:9090/api/v1/{path}"))["data"]
+
     def scraped():
-        res = json.loads(http_get(f"{base}/query?query={query}"))["data"]["result"]
-        return sum(float(r["value"][1]) for r in res) == 2
+        return sum(float(r["value"][1]) for r in api(f"query?query={query}")["result"]) == 2
+
+    def rules_loaded():
+        return alert_names() <= {r["name"] for g in api("rules")["groups"] for r in g["rules"]}
 
     eventually(scraped, "the connector's alarms in Prometheus")
-    rules = json.loads(http_get(f"{base}/rules"))["data"]["groups"]
-    loaded = {r["name"] for g in rules for r in g["rules"]}
-    assert alert_names() <= loaded
+    eventually(rules_loaded, "the connector's alert rules in Prometheus", timeout=300)
 
 
 def test_grafana_receives_dashboards(juju: jubilant.Juju, cos_channel: str):
@@ -183,9 +188,9 @@ def test_grafana_receives_dashboards(juju: jubilant.Juju, cos_channel: str):
         timeout=300,
     )
     auth = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
-    url = f"http://{address(juju, 'grafana/0')}:3000/api/search?type=dash-db"
 
     def present():
+        url = f"http://{address(juju, 'grafana/0')}:3000/api/search?type=dash-db"
         titles = {d["title"] for d in json.loads(http_get(url, {"Authorization": auth}))}
         return dashboard_titles() <= titles
 
@@ -197,8 +202,12 @@ def test_loki_receives_logs(juju: jubilant.Juju, cos_channel: str):
     juju.deploy("loki-k8s", "loki", channel=cos_channel, trust=True)
     juju.integrate(f"{APP}:logging", "loki:logging")
     juju.wait(lambda s: jubilant.all_active(s, APP, "loki"), error=jubilant.any_error)
-    url = f"http://{address(juju, 'loki/0')}:3100/loki/api/v1/label/juju_application/values"
-    eventually(lambda: APP in json.loads(http_get(url))["data"], "the connector's logs in Loki")
+
+    def logged():
+        url = f"http://{address(juju, 'loki/0')}:3100/loki/api/v1/label/juju_application/values"
+        return APP in json.loads(http_get(url))["data"]
+
+    eventually(logged, "the connector's logs in Loki")
 
 
 # ---------------------------------------------------------------------------------------------------------- TLS
