@@ -34,8 +34,8 @@ tox -e integration                      # about 20-30 minutes
 ```
 
 `KEEP_MODEL=1` keeps the model for inspection; `COS_CHANNEL` and `SSC_CHANNEL` change the channels of the COS and
-certificate charms. CI: `.github/workflows/integration.yaml` (same steps, Concierge on a GitHub runner), started by hand to save
-Actions minutes; it stops at the first failure (`-x`).
+certificate charms. CI: `.github/workflows/integration.yaml` (same steps, Concierge on a GitHub runner), on every relevant change; it stops at
+the first failure (`-x`).
 
 The tests reach the pods by their addresses from the host, which works on MicroK8s. They do not run with
 `charmcraft test` (spread): spread copies only `charm/` into its test machine, and the tests need the connector image

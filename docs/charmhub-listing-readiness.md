@@ -35,7 +35,7 @@ How the tool decides, from its source (this explains the 9 failures):
 | | Count | Items |
 |---|---|---|
 | PASS | 26 | A01, A07, A09, A10, M03, M06–M23, M25–M27 |
-| UNVERIFIED | 7 | A02, A03, A04, A05, A08 (all blocked only by the private repository), M04 (implemented, switched off), M05 (tests written; first runs incomplete, see "Integration run") |
+| UNVERIFIED | 7 | A02, A03, A04, A05, A08 (were blocked only by the private repository; the repository is public since 2026-12-16 and the URLs answer: confirm with the remote self-review), M04 (implemented, switched off), M05 (tests written; first runs incomplete, see "Integration run") |
 | MANUAL REVIEW | 3 | A06, M01, M02 |
 | NOT APPLICABLE | 1 | M24 |
 | FAIL | 0 | |
@@ -67,7 +67,7 @@ the icon check; A02 and A08 still depend on the GitHub URLs answering.
 | M02 | Charmhub page quality | MANUAL REVIEW | links, icon, documentation link to the charm README; description unchanged (accurate) | `charm/charmcraft.yaml` | — | The Charmhub page changes only with the next uploaded revision; check the page after it (title, icon, links, documentation tab) | Deployment instructions, limitations and support are in the documentation page. |
 | M03 | Icon | PASS | `charm/icon.svg`: original, 100×100, flat circle, white symbol (mast, signal arcs, metrics line), padding; staged by the `charm-files` part (the uv plugin does not copy it) | `charm/icon.svg`, `charm/charmcraft.yaml` | rendered at 160 and 32 px and checked; tool rule reproduced (size, inclusion) | Visible on Charmhub after the next upload | No third-party marks. Colour `#0E5A6E`; swap it for the Kaldrivon brand colour if there is one (none was found in the repository or on kaldrivon.com). |
 | M04 | Automated releases to unstable channels | UNVERIFIED | `release.yaml`: new `workflow_run` trigger releases to `latest/edge` after `integration` succeeded on a push to `main`, building exactly that commit, recording it in the summary; **only when the repository variable `AUTO_RELEASE_EDGE` is `true`**. Tag and manual releases unchanged; stable promotion stays manual (`promote.yaml`) | `.github/workflows/release.yaml` | not triggered (not allowed during this work) | Set `AUTO_RELEASE_EDGE=true` (Settings → Secrets and variables → Actions → Variables) to turn it on | Traceable (commit in the release summary), reproducible (rock from hashed lock, charm from uv.lock), protected (runs only after integration success, and re-runs connector tests, lint and unit). |
-| M05 | Integration tests on every change to the default branch; every endpoint; `charmcraft test` | UNVERIFIED | Jubilant tests in `charm/tests/integration/` (11 tests, 15 cases): deploy and blocked state, active after secret + certificate confirmation, actions without secrets, `metrics-endpoint` (alarms queried in Prometheus, all alert rules loaded), `grafana-dashboard` (all dashboards in Grafana's API), `logging` (application's logs in Loki), `certificates` (port 8443 verified against the provider CA), `receive-ca-cert` (CA in the workload trust store), config error and recovery, workload restart, removal of every relation with clean-up. Workflow `integration.yaml` | `charm/tests/integration/`, `.github/workflows/integration.yaml` | see "Integration run" below | (1) a complete green run; (2) the workflow is manual-only to save Actions minutes, so it does not yet run "on every change": put back the `push`/`pull_request` triggers (commented in the workflow) when the repository is public (Actions minutes are free for public repositories on standard runners) or the budget allows. `charmcraft test` (spread) not used: spread copies only `charm/` into its test machine, and the tests need the rock and the test system from the rest of the repository; the tests run with `tox -e integration` as the Charmcraft profile's own CI does | Only the management system is a test double (synthetic, labelled); Juju, Kubernetes and the COS charms are real. No tracing endpoint. |
+| M05 | Integration tests on every change to the default branch; every endpoint; `charmcraft test` | UNVERIFIED | Jubilant tests in `charm/tests/integration/` (11 tests, 15 cases): deploy and blocked state, active after secret + certificate confirmation, actions without secrets, `metrics-endpoint` (alarms queried in Prometheus, all alert rules loaded), `grafana-dashboard` (all dashboards in Grafana's API), `logging` (application's logs in Loki), `certificates` (port 8443 verified against the provider CA), `receive-ca-cert` (CA in the workload trust store), config error and recovery, workload restart, removal of every relation with clean-up. Workflow `integration.yaml` | `charm/tests/integration/`, `.github/workflows/integration.yaml` | see "Integration run" below | (1) a complete green run; (2) runs on every change to main and every pull request touching the charm, connector or image (automatic again since the repository went public). `charmcraft test` (spread) not used: spread copies only `charm/` into its test machine, and the tests need the rock and the test system from the rest of the repository; the tests run with `tox -e integration` as the Charmcraft profile's own CI does | Only the management system is a test double (synthetic, labelled); Juju, Kubernetes and the COS charms are real. No tracing endpoint. |
 | M06 | User documentation | PASS | `charm/README.md`: deploy, tutorial, integrations, configuration, actions, status, upgrade and rollback, charm vs standalone, limitations; existing `docs/JUJU-DEPLOYMENT.md`, `CONFIGURATION.md`, `TROUBLESHOOTING.md`, `INSTALLATION.md`, `HIGH-AVAILABILITY.md`; customer `release/USER-GUIDE.md` | those files | `tools/check_docs.py` (54 documents, 0 problems) | — | |
 | M07 | Relation documentation | PASS | every endpoint with interface, provider, behaviour, `juju integrate` examples (same model and cross-model), troubleshooting (CA for HTTPS Loki) | `charm/README.md` "Integrations", `docs/JUJU-DEPLOYMENT.md` "Relations" | integration tests exercise each one | — | |
 | M08 | Developer integration documentation | PASS | `docs/CHARM-INTEGRATION.md`: endpoints, libraries and commits, relation data per endpoint, data flow, compatibility | `docs/CHARM-INTEGRATION.md`, `docs/METRICS-CATALOG.md` | — | — | The charm provides no library of its own (`charm_lib_docs` not applicable). |
@@ -123,28 +123,25 @@ Next: start `integration` by hand once (about 30 minutes), or run the same tests
 
 ## Remaining blockers to public listing
 
-1. **The repository is private.** Canonical reviewers must read it, the listing links must work and the remote
-   self-review checks fetch files anonymously. Making it public is the maintainer's decision; nothing here changes
-   visibility. Every UNVERIFIED automated item depends only on this.
+1. ~~The repository is private.~~ Public since 2026-12-16; the documentation link and the CI page answer
+   anonymously. Re-run the remote self-review to confirm A02–A05 and A08.
 2. **The new name is not on Charmhub yet** (A01). Register `smo-observability-k8s` and release a revision under
    it; the listing request is for that name.
 3. **A revision with the new metadata must be on Charmhub** (links, icon, documentation). Charmhub shows what the
    last uploaded revision carries.
 4. **Automatic edge releases are off** (M04) until `AUTO_RELEASE_EDGE` is set.
-6. **Integration tests: no complete green run yet, and not automatic** (M05). Actions minutes are free for public
-   repositories, so after blocker 1 put back the `push`/`pull_request` triggers in `integration.yaml`.
+6. **Integration tests: no complete green run yet** (M05). They run automatically again.
 5. Listing review also expects a **stable release in the default track** (`latest/stable`); none exists yet.
 
 ## Manual steps for the maintainer
 
-1. Decide on repository visibility; when public: Settings → Code security → enable *Private vulnerability
-   reporting* and *Dependabot security updates*.
+1. Settings → Code security → enable *Private vulnerability reporting* (SECURITY.md relies on it) and *Dependabot
+   security updates*.
 2. Register the new charm name (needs your Charmhub login; the CI token cannot register names):
    `charmcraft login && charmcraft register smo-observability-k8s`. Then run the release workflow (it now uploads to
    the new name) and switch the lab: `juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/edge`.
 3. Turn on automatic edge releases: repository variable `AUTO_RELEASE_EDGE` = `true`.
-3a. Start the integration workflow once by hand (Actions → integration → Run workflow) and check it passes; when the
-   repository is public, put back its automatic triggers.
+3a. Check the integration workflow passes (it runs on each relevant push).
 4. Release a revision with the new metadata (tag or Actions → release), check the Charmhub page, then promote to
    `latest/stable` when ready.
 5. Optional: a short demo video of the lab (M01).
@@ -227,7 +224,7 @@ publisher from the name.
 ## Assessment
 
 **Not ready to submit yet.** Everything that can be done in the repository is done, except where marked. What stops
-submission: the private repository (blocker 1), the new name not yet registered on Charmhub (2), a Charmhub revision carrying
+submission: the new name not yet registered on Charmhub (2), a Charmhub revision carrying
 the new metadata (3), a stable release (5) and a complete green integration run that runs on every change (6). Once the repository is
 public and a revision with this metadata is released, re-run the remote self-review; if it shows only
 `repository_name`, submit the request above with the reviewer note.

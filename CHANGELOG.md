@@ -14,7 +14,7 @@ First version.
 - Charm prepared for Charmhub public listing: documentation, issues, source, website and contact links; icon;
   `optional` on every endpoint and `additionalProperties` on every action; Charmcraft `uv` plugin with
   `charm/pyproject.toml` and `charm/uv.lock` (compiled packages as wheels only); `tox -e format|lint|unit|integration`;
-  integration tests on a real Juju model with the COS charms (CI workflow, started by hand); Dependabot (monthly);
+  integration tests on a real Juju model with the COS charms in CI; Dependabot (monthly);
   pip-audit of both lock files in CI and weekly; optional automatic `latest/edge` release after integration tests pass on `main`; security policy with
   private reporting. Readiness: `docs/charmhub-listing-readiness.md`.
 - VES measurement values use the same `nf` as file and stream values (the inventory DN for the NF name), so one NF no

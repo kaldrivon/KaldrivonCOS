@@ -78,6 +78,6 @@ if it describes that behaviour.
 
 Open an issue for anything larger than a fix, branch from `main`, one logical change per commit with an imperative
 subject line, and open a pull request against `main`. CI (`ci.yaml`) runs the connector tests, charm lint and unit
-tests, the dependency audit, the image build and the documentation checks; `integration.yaml` (started by hand, to save Actions
-minutes) deploys the charm on a real Juju model. Report security issues privately
+tests, the dependency audit, the image build and the documentation checks; `integration.yaml` deploys the charm on a real Juju model
+when the charm, the connector or the image changes. Report security issues privately
 ([SECURITY.md](SECURITY.md)).

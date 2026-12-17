@@ -1,13 +1,37 @@
 # Integration tests: deploy the packed charm and the rock on Juju 3.6 / MicroK8s, with the real COS charms
 # (prometheus-k8s, grafana-k8s, loki-k8s) and self-signed-certificates from Charmhub. The management system is the
-# synthetic test peer tests/serve_mock_smo.py. Started by hand (see `on:` below).
+# synthetic test peer tests/serve_mock_smo.py.
 name: integration
 on:
-  # Manual only for now (Actions > integration > Run workflow): one run takes 30-60 of the plan's 2,000 monthly
-  # Actions minutes. To run it on every change again, add back:
-  #   push: {branches: [main], paths: [charm/**, src/**, containers/**, dashboards/**, alert-rules/**,
-  #          requirements.lock, pyproject.toml, tests/mock_producer.py, tests/serve_mock_smo.py, tests/fixtures/**]}
-  #   pull_request: {paths: (same)}
+  # Every change to main and every pull request that touches the charm, the connector or its image (Actions minutes are
+  # free for public repositories on standard runners); documentation-only changes skip it.
+  push:
+    branches: [main]
+    paths:
+      - "charm/**"
+      - "src/**"
+      - "containers/**"
+      - "dashboards/**"
+      - "alert-rules/**"
+      - "requirements.lock"
+      - "pyproject.toml"
+      - "tests/mock_producer.py"
+      - "tests/serve_mock_smo.py"
+      - "tests/fixtures/**"
+      - ".github/workflows/integration.yaml"
+  pull_request:
+    paths:
+      - "charm/**"
+      - "src/**"
+      - "containers/**"
+      - "dashboards/**"
+      - "alert-rules/**"
+      - "requirements.lock"
+      - "pyproject.toml"
+      - "tests/mock_producer.py"
+      - "tests/serve_mock_smo.py"
+      - "tests/fixtures/**"
+      - ".github/workflows/integration.yaml"
   workflow_dispatch:
 permissions:
   contents: read

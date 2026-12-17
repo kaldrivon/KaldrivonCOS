@@ -52,9 +52,8 @@ The workload image is built separately from `containers/rockcraft.yaml` (`cd ../
 They deploy the packed charm with the real `prometheus-k8s`, `grafana-k8s`, `loki-k8s` and
 `self-signed-certificates` charms and check every relation, relation removal, a configuration error and recovery,
 and a workload restart. The management system is the synthetic test system `tests/serve_mock_smo.py`. Details:
-[tests/integration/README.md](tests/integration/README.md). In CI they are started by hand (Actions → integration → Run workflow, `.github/workflows/integration.yaml`):
-one run takes 30-60 of the plan's monthly Actions minutes. Run them before merging changes to the charm, the connector
-or the image.
+[tests/integration/README.md](tests/integration/README.md). In CI they run on every change to `main` and every pull request that touches the charm, the connector or the image
+(`.github/workflows/integration.yaml`).
 
 ## Charm libraries
 
