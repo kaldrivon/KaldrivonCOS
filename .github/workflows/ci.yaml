@@ -6,11 +6,12 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "17 6 * * 1"         # weekly: new advisories against the locked dependencies show up without a commit
+    - cron: "17 6 * * 1"         # weekly, dependency-audit job only (~2 min): new advisories without a commit
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -54,6 +55,7 @@ jobs:
       - name: Byte-compile
         run: python -m compileall -q src charm/src
   charm-lint:
+    if: github.event_name != 'schedule'
     name: Charm lint (codespell, ruff, pyright)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -62,6 +64,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: tox -e lint
         run: cd charm && uv run --frozen --only-group ci tox -e lint
       - name: Charm licence and security policy are the repository's
@@ -70,6 +74,7 @@ jobs:
         run: cd charm && uv lock --check
 
   charm-unit:
+    if: github.event_name != 'schedule'
     name: Charm unit tests (Python 3.12, as on the ubuntu@24.04 base)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -80,6 +85,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: tox -e unit
         run: cd charm && uv run --frozen --only-group ci tox -e unit
 
@@ -92,6 +99,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: Connector image dependencies (requirements.lock)
         run: uvx pip-audit --disable-pip --require-hashes -r requirements.lock
       - name: Charm dependencies (charm/uv.lock)
@@ -101,6 +110,7 @@ jobs:
           uvx pip-audit --disable-pip --require-hashes -r /tmp/charm-requirements.txt
 
   image:
+    if: github.event_name != 'schedule'
     # The plain Dockerfile (the rock is built by the release workflow). Builds, then checks the image starts as the
     # unprivileged user and answers its health endpoint with an empty configuration.
     runs-on: ubuntu-24.04

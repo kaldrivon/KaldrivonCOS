@@ -3,6 +3,17 @@
 ## 0.1.0 — unreleased (2026-12-13)
 
 First version.
+- Certificate trust on Python 3.10-3.12 (the image runs 3.12): `trust-producer-certificate` now offers the CA the
+  management system sends, as documented, instead of pinning the server certificate.
+- Security: starlette 1.10.0 (was 0.52.1), fixing published advisories PYSEC-2026-161, -248, -249, -2280, -2281.
+- New charm option `use-juju-proxy` (default off): the connector uses the model's `juju-https-proxy` and
+  `juju-no-proxy`; cluster addresses never go through the proxy.
+- Charm prepared for Charmhub public listing: documentation, issues, source, website and contact links; icon;
+  `optional` on every endpoint and `additionalProperties` on every action; Charmcraft `uv` plugin with
+  `charm/pyproject.toml` and `charm/uv.lock` (compiled packages as wheels only); `tox -e format|lint|unit|integration`;
+  integration tests on a real Juju model with the COS charms (CI workflow, started by hand); Dependabot (monthly);
+  pip-audit of both lock files in CI and weekly; optional automatic `latest/edge` release after integration tests pass on `main`; security policy with
+  private reporting. Readiness: `docs/charmhub-listing-readiness.md`.
 - VES measurement values use the same `nf` as file and stream values (the inventory DN for the NF name), so one NF no
   longer appears twice in the PM dashboards.
 - Adapters: 3GPP TS 28.532 Fault Supervision MnS (list, counts, own subscription), Provisioning MnS reads

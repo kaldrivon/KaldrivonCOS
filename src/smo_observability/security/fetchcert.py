@@ -61,6 +61,14 @@ def _describe(der: bytes) -> dict:
             "_sans": list(d.get("subjectAltName", ()))}
 
 
+def _der(cert) -> bytes:
+    """DER bytes of a certificate from get_unverified_chain (bytes on 3.13+, _ssl.Certificate on 3.10-3.12)."""
+    if isinstance(cert, bytes):
+        return cert
+    import _ssl                                  # CPython's own module; ENCODING_DER is not re-exported by ssl
+    return cert.public_bytes(_ssl.ENCODING_DER)
+
+
 def fetch(url: str, timeout: float = 10.0) -> dict:
     u = urlsplit(url)
     if u.scheme != "https" or not u.hostname:
@@ -73,10 +81,12 @@ def fetch(url: str, timeout: float = 10.0) -> dict:
         with ctx.wrap_socket(raw, server_hostname=host) as tls:
             leaf = tls.getpeercert(binary_form=True)
             chain: Optional[list] = None
-            get_chain = getattr(tls, "get_unverified_chain", None)
-            if get_chain:                           # Python 3.13+
-                chain = [c if isinstance(c, bytes) else c.public_bytes(ssl.Encoding.DER) if hasattr(c, "public_bytes")
-                         else bytes(c) for c in (get_chain() or [])]
+            # Python 3.13+: public method. 3.10-3.12 (the image runs 3.12): the same method on the internal SSL
+            # object. Without either, only the server certificate can be offered for trust.
+            get_chain = (getattr(tls, "get_unverified_chain", None)
+                         or getattr(getattr(tls, "_sslobj", None), "get_unverified_chain", None))
+            if get_chain:
+                chain = [_der(c) for c in (get_chain() or [])]
     if not leaf:
         raise ValueError("the server presented no certificate")
     leaf_info = _describe(leaf)

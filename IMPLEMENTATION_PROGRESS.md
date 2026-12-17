@@ -29,6 +29,8 @@ Updated: 2026-12-16 (0.1.0). Legend: DONE · PARTIAL · TODO · BLOCKED (reason)
 | 12 | Docs, demo script, test report | DONE | |
 | 12 | Engineering handbook | DRAFT 2 IN PROGRESS | 26 chapters, 11 walkthroughs, quick reference, glossary, HTML and PDF build; expanding toward the page target (DOCUMENTATION_PROGRESS.md) |
 
-Outstanding: HA failover on a cluster (two units), `install-lab.sh --charm-only` on an existing controller, token and
-certificate rotation in the lab, `docker build` of the plain Dockerfile. Done since the last update: lab deployment
-end to end with COS, dashboards rendered, Loki labels, live MiniSMO Demo Network, `promtool` in CI.
+| 13 | Charmhub public listing readiness (37 criteria) | DONE in the repository | `docs/charmhub-listing-readiness.md`; open: public repository, charm-name decision, stable release |
+
+Outstanding: Charmhub listing (see the readiness document), HA failover with a real node failure (second machine),
+image signing. Done since the last update: lab HA failover, `--charm-only`, token and certificate rotation, Dockerfile
+build in CI, charm on the uv plugin with lock file and tox commands, integration tests with COS in CI.

@@ -68,3 +68,54 @@ def test_vendor_paths_configurable():
     s = make_settings(source={"paths": {"fault": "fmMnS", "fault_version": "v1"}})
     assert s.source.mns_base("fault") == "https://smo.test/3GPPManagement/fmMnS/v1"
     assert s.source.mns_base("provisioning") == "https://smo.test/3GPPManagement/ProvMnS/v1800"
+
+
+def test_fetch_certificate_offers_the_ca_the_server_sends(tmp_path):
+    """The CA in the server's chain is what gets offered for trust, also on Python 3.10-3.12 (the image runs 3.12),
+    where only the internal SSL object can return the chain. Lab finding 2026-12-16 (integration tests on the rock)."""
+    import shutil
+    import socket
+    import ssl
+    import subprocess
+    import threading
+
+    import pytest
+
+    from smo_observability.security.fetchcert import fetch
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not installed")
+
+    def run(*args):
+        subprocess.run(["openssl", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=Test CA",
+        "-addext", "basicConstraints=critical,CA:TRUE", "-keyout", "ca.key", "-out", "ca.pem")
+    run("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=server", "-keyout", "s.key", "-out", "s.csr")
+    (tmp_path / "ext.cnf").write_text("subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\n")
+    run("x509", "-req", "-in", "s.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "1",
+        "-extfile", "ext.cnf", "-out", "s.pem")
+    (tmp_path / "chain.pem").write_text((tmp_path / "s.pem").read_text() + (tmp_path / "ca.pem").read_text())
+
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp_path / "chain.pem", tmp_path / "s.key")
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def serve():
+        conn, _ = srv.accept()
+        try:
+            with ctx.wrap_socket(conn, server_side=True):
+                pass
+        except (ssl.SSLError, OSError):
+            pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    out = fetch(f"https://127.0.0.1:{srv.getsockname()[1]}")
+    srv.close()
+    ca_der = ssl.PEM_cert_to_DER_cert((tmp_path / "ca.pem").read_text())
+    import hashlib
+    want = ":".join(f"{b:02X}" for b in hashlib.sha256(ca_der).digest())
+    assert out["to_trust"]["kind"].startswith("CA certificate sent by the server")
+    assert out["to_trust"]["sha256_fingerprint"] == want

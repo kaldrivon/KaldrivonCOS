@@ -15,7 +15,8 @@
 
 - Image signing (cosign or Charmhub-side), once a key-management decision is made.
 - HA failover with a real node failure (needs a second machine).
-- Charmhub public listing review.
+- Charmhub public listing review: repository work done (`docs/charmhub-listing-readiness.md`); needs a public
+  repository, a decision on the charm name and a stable release.
 - Handbook: expand chapters 2, 6, 18-20, 22, 25, 26.
 
 ## Next (from MiniSMO 0.7.2 testing)

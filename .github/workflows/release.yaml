@@ -32,8 +32,7 @@ jobs:
     # automatic runs: only after a successful integration run on main, and only when enabled
     if: >-
       github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
-       vars.AUTO_RELEASE_EDGE == 'true')
+      (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE_EDGE == 'true')
     runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
     timeout-minutes: 40
     steps:
@@ -44,6 +43,8 @@ jobs:
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false        # nothing stored on GitHub (storage quota)
 
       - name: Version matches the tag
         run: |
