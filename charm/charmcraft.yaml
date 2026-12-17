@@ -14,7 +14,7 @@ links:
   issues: https://github.com/kaldrivon/KaldrivonCOS/issues
   source: https://github.com/kaldrivon/KaldrivonCOS
   website: https://github.com/kaldrivon/KaldrivonCOS
-  contact: https://github.com/kaldrivon/KaldrivonCOS/issues
+  contact: info@kaldrivon.com
 
 base: ubuntu@24.04
 platforms:
