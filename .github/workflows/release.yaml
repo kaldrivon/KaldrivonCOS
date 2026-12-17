@@ -88,9 +88,33 @@ jobs:
           CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
         run: |
           cd charm                    # charmcraft wants its project directory as cwd, even for store commands
-          OUT=$(charmcraft upload "${CHARM}"_*.charm --format=json)
-          echo "$OUT"
-          echo "CHARM_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
+          # newest revision before this upload (none yet for a new name)
+          latest() { charmcraft revisions "$CHARM" --format=json 2>/dev/null | python3 -c '
+          import json, sys
+          try:
+              revs = json.load(sys.stdin)
+          except ValueError:
+              revs = []
+          ok = [r for r in revs if r.get("status") == "approved"]
+          print(max([r["revision"] for r in ok], default=0))'; }
+          BEFORE=$(latest)
+          if OUT=$(charmcraft upload "${CHARM}"_*.charm --format=json); then
+            echo "$OUT"
+            REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')
+          else
+            # charmcraft waits only 60 s for Charmhub's review of the upload; it can take longer (first upload of a
+            # new name). The upload itself was accepted: wait for the new approved revision.
+            echo "Charmhub is still reviewing the upload; waiting up to 20 minutes for the revision"
+            REV=$BEFORE
+            for _ in $(seq 1 40); do
+              sleep 30
+              REV=$(latest)
+              [ "$REV" -gt "$BEFORE" ] && break
+            done
+            [ "$REV" -gt "$BEFORE" ] || { echo "no new approved revision after 20 minutes"; charmcraft revisions "$CHARM"; exit 1; }
+          fi
+          echo "charm revision $REV"
+          echo "CHARM_REV=$REV" >> "$GITHUB_ENV"
 
       - name: Upload the image as the charm's resource
         env:
