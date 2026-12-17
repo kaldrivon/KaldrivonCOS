@@ -387,7 +387,9 @@
         {
           "expr": "time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~\"$source\",severity=~\"$severity\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

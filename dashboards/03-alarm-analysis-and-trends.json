@@ -93,7 +93,9 @@
         {
           "expr": "sum(increase(smo_alarm_time_to_clear_seconds_sum{source=~\"$source\"}[24h])) / sum(increase(smo_alarm_time_to_clear_seconds_count{source=~\"$source\"}[24h]))",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -136,7 +138,9 @@
         {
           "expr": "sum(increase(smo_alarm_time_to_acknowledge_seconds_sum{source=~\"$source\"}[24h])) / sum(increase(smo_alarm_time_to_acknowledge_seconds_count{source=~\"$source\"}[24h]))",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -179,7 +183,9 @@
         {
           "expr": "round(sum(increase(smo_alarm_events_total{source=~\"$source\",event=\"new\",reason!=\"initial_sync\"}[1h])))",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -236,7 +242,9 @@
         {
           "expr": "round(sum(increase(smo_alarm_reconcile_corrections_total{source=~\"$source\"}[24h])))",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

@@ -6,6 +6,9 @@
   "No data" instead of the last values from before. "Last successful contact" and the data-age tiles look back up
   to 7 days, so they stay correct across restarts.
 - Juju status says `management system not reachable` when no interface answers.
+- All dashboard tiles (alarm age, subscription, managed elements, ...) show current values the same way.
+- Inventory age keeps growing while the network function list cannot be read (it was reset by every failed
+  attempt).
 
 ## 0.1.3 — 2026-12-17
 

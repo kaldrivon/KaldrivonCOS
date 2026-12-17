@@ -75,10 +75,12 @@ async def test_source_down_keeps_inventory_and_marks_provmns_unreachable(produce
     up = lambda: {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}            # noqa: E731
     offered = lambda: {l["interface"]: v for l, v in samples(rt, "smo_interface_supported")}  # noqa: E731
     assert up()["3gpp-prov-mns"] == 1 and offered()["3gpp-prov-mns"] == 1
+    synced = rt.inventory.last_sync
     producer.unavailable = True
     await rt.rediscover()
     assert await rt.sync_inventory() == 2                         # known network functions kept, not removed
     assert not rt.sink.events("inventory.removed")
+    assert rt.inventory.last_sync == synced                       # the list was not read: its age keeps growing
     assert up()["3gpp-prov-mns"] == 0 and offered()["3gpp-prov-mns"] == 0
     assert rt.capabilities["3gpp-prov-mns"].status == "unavailable"
     producer.unavailable = False

@@ -93,7 +93,9 @@
         {
           "expr": "max(up{juju_charm=~\"(kaldrivon-)?smo-observability-k8s\"}) or max(up{job=~\".*smo-observability.*\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -159,7 +161,9 @@
         {
           "expr": "sum(smo_leader)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -216,7 +220,9 @@
         {
           "expr": "max(smo_subscription_active{source=~\"$source\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -266,7 +272,9 @@
         {
           "expr": "max(smo_connector_uptime_seconds)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -302,7 +310,9 @@
         {
           "expr": "sum(increase(smo_authentication_failures_total{source=~\"$source\"}[1h])) or vector(0)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -355,7 +365,9 @@
         {
           "expr": "min(smo_certificate_expiry_timestamp_seconds) - time()",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

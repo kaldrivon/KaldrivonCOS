@@ -234,7 +234,12 @@ class Runtime:
                                                         "supported")
                 self.m.interface_supported.labels(s.source.id, PROV_IF).set(1)
                 self._ok(PROV_IF)
+        if list_failed and not found:
+            return 0                                        # nothing known and nothing read: leave the inventory as it is
+        last_sync = self.inventory.last_sync
         added, removed = self.inventory.replace(list(found.values()))
+        if list_failed:
+            self.inventory.last_sync = last_sync            # the list was not read: its age keeps growing
         for dn in added:
             e = self.inventory.elements[dn]
             self.events.emit("inventory.added", source=s.source.id, nf=dn, name=e.name, nf_type=e.nf_type, origin=e.origin)

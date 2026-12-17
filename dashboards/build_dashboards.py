@@ -68,6 +68,12 @@ class D:
         if field_extra:
             defaults.update(field_extra)
         defaults.setdefault("noValue", "No data")
+        if kind == "stat":
+            # A tile shows the value now. A range query would let Grafana show the last value of a series that has
+            # stopped (connector restarted, source down) as if it were current.
+            targets = [{**t, "instant": True, "range": False, "format": "time_series"} for t in targets]
+            if options and options.get("graphMode") == "area":
+                options = {**options, "graphMode": "none"}
         p = {"type": kind, "title": title, "description": description, "id": self._next(), "datasource": ds,
              "gridPos": self._place(w, h), "targets": [{**t, "datasource": ds, "refId": chr(65 + i)}
                                                         for i, t in enumerate(targets)],
@@ -429,7 +435,7 @@ def standards() -> D:
           "certified conformance.", DS_VARS + [SOURCE])
     d.panel("table", "Interface status", [inst('max by (interface) (smo_interface_supported{source=~"$source"})'),
                                           inst('max by (interface) (smo_interface_up{source=~"$source"})'),
-                                          inst('time() - max by (interface) (smo_interface_last_success_timestamp_seconds{source=~"$source"})')],
+                                          inst('time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~"$source"}[7d]))')],
             w=24, h=9, transformations=[{"id": "merge"}, {"id": "organize", "options": {
                 "excludeByName": {"Time": True},
                 "renameByName": {"interface": "Interface", "Value #A": "Offered", "Value #B": "Reachable",

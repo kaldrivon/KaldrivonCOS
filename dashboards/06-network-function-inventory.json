@@ -117,7 +117,9 @@
         {
           "expr": "count(smo_managed_element_info{source=~\"$source\",nf_type=~\"$nf_type\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

@@ -231,7 +231,9 @@
         {
           "expr": "sum(smo_pm_series{source=~\"$source\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -278,7 +280,9 @@
         {
           "expr": "sum(smo_pm_suspect_values{source=~\"$source\",nf=~\"$nf\"})",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"

@@ -93,7 +93,9 @@
         {
           "expr": "count(smo_intent_fulfilled{source=~\"$source\"} == 1) or vector(0)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -140,7 +142,9 @@
         {
           "expr": "count(smo_intent_fulfilled{source=~\"$source\"} == 0) or vector(0)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
@@ -191,7 +195,9 @@
         {
           "expr": "count(smo_intent_target_fulfilled{source=~\"$source\"} == 0) or vector(0)",
           "legendFormat": "",
-          "range": true,
+          "range": false,
+          "instant": true,
+          "format": "time_series",
           "datasource": {
             "type": "prometheus",
             "uid": "${prometheusds}"
