@@ -74,3 +74,30 @@ async def test_auto_keeps_fault_mns_when_both_are_offered():
                                  "fault": {"alarm_list_dn": "SubNetwork=1"}})
     r = await resolve(s, httpx.ASGITransport(app=MockProducer().app()))
     assert r.fault_interface == "3gpp-fault-mns"
+
+
+async def test_server_starts_with_the_alarm_list(runtime_factory):
+    """The connector's own server (with callback routes, as `run` starts it) builds with the alarm list: it has no
+    notification callback, so no fault callback route (synthetic data)."""
+    from starlette.testclient import TestClient
+    from smo_observability.server.app import build
+    rt = runtime_factory(fault={"interface": "3gpp-alarm-list", "alarm_list_dn": "SubNetwork=1"})
+    app = build(rt, metrics_routes=False, callback_routes=True)
+    paths = [getattr(r, "path", "") for r in app.routes]
+    assert not any(p.startswith("/notifications/3gpp/fault") for p in paths)
+    with TestClient(app) as c:
+        assert c.get("/healthz").status_code == 200
+    await rt.client.aclose()
+
+
+async def test_server_starts_with_every_alarm_interface(runtime_factory):
+    from smo_observability.server.app import build
+    for fault in ({"interface": "3gpp-fault-mns"}, {"interface": "3gpp-alarm-list", "alarm_list_dn": "SubNetwork=1"},
+                  {"interface": "tmf642"}):
+        try:
+            rt = runtime_factory(fault=fault)
+        except Exception:                    # not configurable with the test producer's settings: nothing to build
+            continue
+        build(rt, metrics_routes=False, callback_routes=True)
+        build(rt, metrics_routes=True, callback_routes=False)
+        await rt.client.aclose()

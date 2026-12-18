@@ -288,8 +288,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         routes += [Route("/metrics", metrics), Route("/capabilities", capabilities),
                    Route("/admin/reconcile", admin_reconcile, methods=["POST"])]
     if callback_routes:
-        cb = rt.fault.CALLBACK if rt.fault is not None else "/notifications/3gpp/fault"
-        routes.append(Route(cb + "/{secret}", fault_notification, methods=["POST"]))
+        # an alarm source without notifications (the TS 28.111 alarm list is polled) gets no callback route
+        cb = getattr(rt.fault, "CALLBACK", None) if rt.fault is not None else "/notifications/3gpp/fault"
+        if cb:
+            routes.append(Route(cb + "/{secret}", fault_notification, methods=["POST"]))
         routes.append(Route(FileDataReporting.CALLBACK + "/{secret}", files_notification, methods=["POST"]))
     if callback_routes and s.streaming.enabled:
         base = "/streaming/{secret}" + stream_mns.SERVICE_PATH + "/connections"
