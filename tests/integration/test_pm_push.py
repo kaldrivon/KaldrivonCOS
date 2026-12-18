@@ -241,3 +241,12 @@ async def test_capabilities_report_a_failing_interface_until_it_recovers(runtime
     with TestClient(build(rt, callback_routes=False)) as c:
         assert c.get("/capabilities").json()["interfaces"][iface]["status"] == "supported"
     await rt.client.aclose()
+
+
+async def test_capabilities_name_the_alarm_interface_in_use(runtime_factory):
+    """The charm's show-enabled-interfaces reports this, so 'auto' shows what was chosen (synthetic data)."""
+    from smo_observability.server.app import build
+    rt = runtime_factory()
+    with TestClient(build(rt, callback_routes=False)) as c:
+        assert c.get("/capabilities").json()["alarm_interface"] == rt.fault_if
+    await rt.client.aclose()

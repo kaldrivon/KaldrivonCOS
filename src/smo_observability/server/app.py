@@ -80,7 +80,9 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                 d["status"], d["detail"] = rt.failures[k][0], "latest collection: " + rt.failures[k][1]
             out[k] = d
         extra = {"r1_dme_types": sorted(rt.r1.types)} if rt.r1 else {}
-        return JSONResponse({"source": src, "leader": rt.leader, "interfaces": out, **extra})
+        # the alarm interface in use: with fault.interface auto, the one chosen at start
+        alarm_if = rt.fault_if if rt.fault is not None else None
+        return JSONResponse({"source": src, "leader": rt.leader, "alarm_interface": alarm_if, "interfaces": out, **extra})
 
     async def fault_notification(req: Request):
         if not hmac.compare_digest(req.path_params["secret"], rt.callback_secret):

@@ -15,6 +15,8 @@
   records or VES 7.x events are used; others are counted. A VES event is used once, also when later answers
   repeat it; VES faults count only when no alarm-record type is configured. `show-standards-coverage` lists the DME types offered.
   Charm: `r1-dme-types`, `r1-api-root`, `r1-interval`.
+- `show-enabled-interfaces` reports the alarm interface in use; with `fault-interface=auto` that is the one the
+  connector chose when it started, not `auto`.
 - Dashboard 04 is now called Performance: it shows the measurements of any network function, not only the radio
   network. Its link (uid `kdv-smo-04`) is unchanged.
 - New metric `smo_r1_items_total`, also listed by `show-collection-statistics`; dashboard 20 lists the new
