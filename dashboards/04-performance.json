@@ -1,6 +1,6 @@
 {
   "uid": "kdv-smo-04",
-  "title": "Kaldrivon SMO Observability / 04 RAN Performance",
+  "title": "Kaldrivon SMO Observability / 04 Performance",
   "description": "Measurements exactly as the producer reported them: 3GPP TS 32.435 files (via the TS 28.532 file data reporting MnS) and VES measurement events. Values are per granularity period (counters are not cumulative). Names are the producer's measurement names; they are TS 28.552 / O-RAN names only when the producer used those. Empty results are not shown as zero.",
   "tags": [
     "kaldrivon",

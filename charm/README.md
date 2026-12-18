@@ -5,8 +5,8 @@ or network management system) to the [Canonical Observability Stack](https://doc
 (COS). It reads alarms, performance measurements, inventory and intent reports through published standard
 interfaces and gives them to COS: metrics to Prometheus, events and logs to Loki, dashboards to Grafana.
 
-It is for operators who run COS and want their RAN and core network's fault and performance data next to the rest
-of their infrastructure, without vendor-specific integrations.
+It is for operators who run COS and want the fault and performance data of their network functions, from any
+network domain and any vendor, next to the rest of their infrastructure, without vendor-specific integrations.
 
 **Read-only by design.** The connector never acknowledges or clears alarms, never changes configuration and never
 creates measurement jobs. It verifies TLS on every connection, and keeps its credentials in a Juju secret.

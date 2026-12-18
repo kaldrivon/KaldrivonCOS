@@ -21,7 +21,7 @@ TAGS = ["kaldrivon", "smo-observability", "telecom"]
 UID_PREFIX = "kdv-smo-"
 TITLES = {
     "01": "Network Operations Overview", "02": "Fault Management", "03": "Alarm Analysis and Trends",
-    "04": "RAN Performance", "06": "Network Function Inventory", "08": "Geographic Network Overview", "15": "Intent-Based Service Assurance",
+    "04": "Performance", "06": "Network Function Inventory", "08": "Geographic Network Overview", "15": "Intent-Based Service Assurance",
     "19": "Connector Health", "20": "Standards and Interface Availability", "21": "Cross-Domain Service Assurance",
 }
 
@@ -285,8 +285,8 @@ def alarm_analysis() -> D:
     return d
 
 
-# ---------------------------------------------------------------------------------------------- 04 RAN perf
-def ran_perf() -> D:
+# ---------------------------------------------------------------------------------------------- 04 performance
+def performance() -> D:
     meas = var_query("measurement", "Measurement", 'label_values(smo_pm_measurement{source=~"$source",nf=~"$nf"}, measurement)')
     obj = var_query("object", "Measured object", 'label_values(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement"}, object)')
     d = D("04", "Measurements exactly as the producer reported them: 3GPP TS 32.435 files (via the TS 28.532 file "
@@ -507,7 +507,7 @@ def cross_domain() -> D:
 
 
 def main() -> None:
-    for fn in (overview, fault, alarm_analysis, ran_perf, inventory, geography, intents, health, standards, cross_domain):
+    for fn in (overview, fault, alarm_analysis, performance, inventory, geography, intents, health, standards, cross_domain):
         d = fn()
         name = f"{d.num}-{TITLES[d.num].lower().replace(' ', '-')}.json"
         (OUT / name).write_text(json.dumps(d.dump(), indent=2) + "\n")
