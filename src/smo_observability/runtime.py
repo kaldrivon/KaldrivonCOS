@@ -12,6 +12,7 @@ import logging
 import secrets
 import time
 from contextlib import suppress
+from collections import OrderedDict
 from typing import Awaitable, Callable, Optional
 
 import httpx
@@ -46,6 +47,7 @@ log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
 MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
+R1_VES_SEEN_MAX = 20000    # VES events over R1 remembered so a repeated one-time answer is used once
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
 
@@ -83,6 +85,7 @@ class Runtime:
         self.r1_alarms = AlarmStore(f"{s.source.id}-r1", self._on_alarm)
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
+        self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
         self.pm = PmStore(s.cardinality, s.stale_after_s)
         self.inventory = InventoryStore()
         self.intents: dict[str, IntentStatus] = {}
@@ -312,11 +315,18 @@ class Runtime:
             del self.processed_files[k]
         return done
 
+    @staticmethod
+    def _ves_key(ev: dict) -> Optional[tuple]:
+        h = ev.get("commonEventHeader") if isinstance(ev, dict) else None
+        if not isinstance(h, dict) or not h.get("eventId"):
+            return None
+        return (h.get("domain"), h.get("sourceName"), h.get("eventId"), h.get("sequence"), h.get("lastEpochMicrosec"))
+
     async def sync_r1(self) -> int:
         """One data request per configured DME type (O-RAN R1 DME). Items in a standard format are used."""
         src = self.settings.source.id
         types = await self._timed(R1_IF, self.r1.discover)
-        alarms, alarm_answers, n = [], 0, 0
+        alarms, alarm_answers, n, ves_faults = [], 0, 0, []
         for tid in self.settings.r1.dme_type_ids:
             if tid not in types or not self.r1.offers_one_time_pull(tid):
                 if tid not in self._r1_warned:
@@ -333,23 +343,33 @@ class Runtime:
                     alarms.append(from_alarm_record(self.r1_alarms.source, it["alarmId"], it))
                 elif k == "ves_event":
                     ev = it.get("event") if isinstance(it.get("event"), dict) else it
+                    key = self._ves_key(ev)
+                    if key is not None:
+                        if key in self._r1_ves_seen:          # the same event in an earlier answer: used once only
+                            kinds[k] -= 1
+                            kinds["already_seen"] = kinds.get("already_seen", 0) + 1
+                            continue
+                        self._r1_ves_seen[key] = None
+                        while len(self._r1_ves_seen) > R1_VES_SEEN_MAX:
+                            self._r1_ves_seen.popitem(last=False)
                     try:
                         samples = ves.measurement_samples(ev)
                         if samples:
                             self.pm.add(samples)
                         elif (fa := ves.fault_alarm(self.r1_alarms.source, ev)):
                             nt, a = fa
-                            self.r1_alarms.notify(nt, {"alarmId": a.alarm_id, "notificationType": nt,
+                            ves_faults.append((nt, {"alarmId": a.alarm_id, "notificationType": nt,
                                                        "eventTime": a.changed.isoformat() if a.changed else None,
                                                        "objectInstance": a.object_instance,
                                                        "perceivedSeverity": a.severity,
                                                        "probableCause": a.probable_cause,
                                                        "specificProblem": a.specific_problem,
-                                                       "alarmType": a.alarm_type})
+                                                       "alarmType": a.alarm_type}))
                     except ves.VesError:
                         kinds["unrecognized"] = kinds.get("unrecognized", 0) + 1
             for k, c in kinds.items():
-                self.m.r1_items.labels(src, tid, k).inc(c)
+                if c:
+                    self.m.r1_items.labels(src, tid, k).inc(c)
             if kinds.get("alarm_record"):
                 self._r1_alarm_types.add(tid)
             if tid in self._r1_alarm_types:
@@ -362,6 +382,9 @@ class Runtime:
             n += len(items)
         if alarm_answers:
             self.r1_alarms.reconcile(alarms)               # a data request returns the whole active set
+        else:                                              # VES faults only when no alarm-record type answers
+            for nt, body in ves_faults:
+                self.r1_alarms.notify(nt, body)
         self._ok(R1_IF)
         return n
 

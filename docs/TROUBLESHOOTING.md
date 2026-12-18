@@ -42,6 +42,10 @@ Threshold is an example; tune it.
   one of these standard formats.
 - Loki `r1.type_not_available`: the type is not offered, or not as a one-time data request pulled over HTTP.
   `show-standards-coverage` lists the types the system offers.
+- `smo_r1_items_total{kind="already_seen"}` grows: a one-time answer repeats VES events the connector already used
+  (a producer answering from an event log does this). They are not used again; nothing to do.
+- VES fault events change nothing while a type with TS 28.111 alarm records is also configured and answers: the
+  alarm records are the active set.
 
 ## PRB
 `SmoHighPrbUtilisation` only fires for producers that use TS 28.552 names and percentages. Check the unit.

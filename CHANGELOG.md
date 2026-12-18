@@ -12,9 +12,11 @@
   SHA-256 fingerprint. Read only: list and read, never write, rename or delete.
 - **O-RAN R1 data management and exposure.** The connector can request data from R1 DME types (one-time data
   requests pulled over HTTPS; its own data jobs are created and deleted each time). Items that are TS 28.111 alarm
-  records or VES 7.x events are used; others are counted. `show-standards-coverage` lists the DME types offered.
+  records or VES 7.x events are used; others are counted. A VES event is used once, also when later answers
+  repeat it; VES faults count only when no alarm-record type is configured. `show-standards-coverage` lists the DME types offered.
   Charm: `r1-dme-types`, `r1-api-root`, `r1-interval`.
-- New metric `smo_r1_items_total`; dashboard 20 lists the new interfaces.
+- New metric `smo_r1_items_total`, also listed by `show-collection-statistics`; dashboard 20 lists the new
+  interfaces.
 - The image now includes asyncssh (EPL-2.0 OR GPL-2.0-or-later) and its dependencies (cryptography, cffi,
   pycparser) for SFTP.
 

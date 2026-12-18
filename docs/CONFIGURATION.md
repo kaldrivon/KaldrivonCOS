@@ -67,7 +67,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `pm_files.sftp.interval_s` [pm-interval] | 300 | |
 | `r1.enabled` [r1-dme-types set] | false | O-RAN R1 data management and exposure, consumer side (R1AP clause 7) |
 | `r1.api_root` [r1-api-root] | `source.url` | R1 apiRoot (https) |
-| `r1.dme_type_ids` [r1-dme-types] | [] | DME types to request, `{namespace}:{name}:{version}`. Each interval: one data request per type (ONE_TIME, PULL_HTTP); the connector creates its own data job, pulls the data and deletes the job. Items that are TS 28.111 alarm records (alarms, source `<id>-r1`, the whole active set) or VES 7.x events (measurements, faults) are used; others are counted in `smo_r1_items_total{kind="unrecognized"}`. `show-standards-coverage` lists the types the system offers |
+| `r1.dme_type_ids` [r1-dme-types] | [] | DME types to request, `{namespace}:{name}:{version}`. Each interval: one data request per type (ONE_TIME, PULL_HTTP); the connector creates its own data job, pulls the data and deletes the job. Items that are TS 28.111 alarm records (alarms, source `<id>-r1`, the whole active set) or VES 7.x events (measurements, faults; each event used once, also when a later answer repeats it, and faults only when no alarm-record type answers) are used; others are counted in `smo_r1_items_total{kind="unrecognized"}`. `show-standards-coverage` lists the types the system offers |
 | `r1.production_job_definition` | {} | productionJobDefinition sent with each request |
 | `r1.interval_s` [r1-interval] | 300 | |
 | `ves.enabled` [ves-enabled] | false | VES receiver on `:8443` |

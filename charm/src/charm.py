@@ -803,6 +803,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                             "smo_collection_failures_total",
                             "smo_notifications_received_total",
                             "smo_pm_files_total",
+                            "smo_r1_items_total",
                             "smo_pm_series",
                             "smo_stream_connections",
                             "smo_stream_units_total",
