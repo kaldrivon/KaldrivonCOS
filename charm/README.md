@@ -167,6 +167,7 @@ change only the connector's own trust store.
 - blocked `SFTP server's host key is not pm-sftp-host-key …`: the SFTP server presents another key: compare it, then update the option
 - active `degraded: <interfaces>`: those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why
 - active `N interface(s) available`: collecting
+- waiting `connector discovering the management system's interfaces`: just started; it changes at the next status update (within 5 minutes)
 - active `standby`: another unit is active (`ha-mode=kubernetes-lease`)
 
 More: [TROUBLESHOOTING](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/TROUBLESHOOTING.md).

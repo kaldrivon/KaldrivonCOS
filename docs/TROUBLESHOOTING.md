@@ -42,6 +42,9 @@ Threshold is an example; tune it.
   one of these standard formats.
 - Loki `r1.type_not_available`: the type is not offered, or not as a one-time data request pulled over HTTP.
   `show-standards-coverage` lists the types the system offers.
+- `smo_r1_items_total{kind="unrecognized"}` grows by thousands an hour for one type: its one-time answer returns the
+  producer's whole history each time (seen with a file-ready type). Harmless, but only configure types whose items
+  the connector uses.
 - `smo_r1_items_total{kind="already_seen"}` grows: a one-time answer repeats VES events the connector already used
   (a producer answering from an event log does this). They are not used again; nothing to do.
 - VES fault events change nothing while a type with TS 28.111 alarm records is also configured and answers: the

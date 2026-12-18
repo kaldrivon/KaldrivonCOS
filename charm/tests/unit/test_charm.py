@@ -451,6 +451,10 @@ def test_every_interface_down_is_blocked_some_down_is_degraded(tmp_path, monkeyp
     assert down.name == "blocked" and down.message.startswith("management system not reachable")
     some = status({"3gpp-fault-mns": {"status": "unreachable"}, "tmf639-resource-inventory": {"status": "supported"}})
     assert some == ops.ActiveStatus("degraded: 3gpp-fault-mns")
+    starting = status({})  # right after a (re)start
+    assert starting == ops.WaitingStatus("connector discovering the management system's interfaces")
+    pending = status({"sftp-pm-files": {"status": "pending"}, "ves-event-listener": {"status": "not_configured"}})
+    assert pending.name == "waiting"
 
 
 def test_show_enabled_interfaces_uses_discovery(tmp_path, monkeypatch):

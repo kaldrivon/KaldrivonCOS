@@ -619,6 +619,53 @@ class SmoObservabilityCharm(ops.CharmBase):
             logger.debug("could not read the connector version: %s", type(e).__name__)
             return None
 
+    def _interface_statuses(self, ifs: dict) -> list[ops.StatusBase]:
+        """Statuses from the connector's discovery result (collect-status keeps the most severe)."""
+        out: list[ops.StatusBase] = []
+        ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
+        bad = sorted(
+            k
+            for k, v in ifs.items()
+            if v.get("status")
+            in (
+                "unauthorized",
+                "unreachable",
+                "tls_error",
+                "error",
+                "invalid",
+                "rate_limited",
+                "unavailable",
+                "host_key_mismatch",
+            )
+        )
+        if any(v.get("status") == "host_key_mismatch" for v in ifs.values()):
+            out.append(
+                ops.BlockedStatus("SFTP server's host key is not pm-sftp-host-key: compare it, then update the option")
+            )
+        # Nothing is collected until someone acts (trust the new certificate, or bring the management system back):
+        # blocked, because it needs a human. Some interfaces failing while others work stays active ("degraded").
+        if any(v.get("status") == "tls_error" for v in ifs.values()):
+            if self._trusted_pem():
+                out.append(
+                    ops.BlockedStatus(
+                        "certificate changed or no longer trusted: compare the fingerprint, "
+                        "then run the trust-producer-certificate action"
+                    )
+                )
+            else:
+                out.append(ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action"))
+        if bad and not ok:
+            out.append(
+                ops.BlockedStatus("management system not reachable: run the check-connectivity action for the reason")
+            )
+        if bad:
+            out.append(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
+        if not ok and not bad:
+            # just started: discovery has not found anything yet (not "0 available", which reads as a working setup)
+            out.append(ops.WaitingStatus("connector discovering the management system's interfaces"))
+        out.append(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
+        return out
+
     def _on_collect_status(self, event: ops.CollectStatusEvent) -> None:
         for p in self._problems():
             event.add_status(ops.BlockedStatus(p))
@@ -646,48 +693,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         if not caps.get("leader"):
             event.add_status(ops.ActiveStatus("standby"))
             return
-        ifs = caps.get("interfaces", {})
-        ok = sorted(k for k, v in ifs.items() if v.get("status") in ("supported", "listening"))
-        bad = sorted(
-            k
-            for k, v in ifs.items()
-            if v.get("status")
-            in (
-                "unauthorized",
-                "unreachable",
-                "tls_error",
-                "error",
-                "invalid",
-                "rate_limited",
-                "unavailable",
-                "host_key_mismatch",
-            )
-        )
-        if any(v.get("status") == "host_key_mismatch" for v in ifs.values()):
-            event.add_status(
-                ops.BlockedStatus("SFTP server's host key is not pm-sftp-host-key: compare it, then update the option")
-            )
-        # Nothing is collected until someone acts (trust the new certificate, or bring the management system back):
-        # blocked, because it needs a human. Some interfaces failing while others work stays active ("degraded").
-        if any(v.get("status") == "tls_error" for v in ifs.values()):
-            if self._trusted_pem():
-                event.add_status(
-                    ops.BlockedStatus(
-                        "certificate changed or no longer trusted: compare the fingerprint, "
-                        "then run the trust-producer-certificate action"
-                    )
-                )
-            else:
-                event.add_status(
-                    ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action")
-                )
-        if bad and not ok:
-            event.add_status(
-                ops.BlockedStatus("management system not reachable: run the check-connectivity action for the reason")
-            )
-        if bad:
-            event.add_status(ops.ActiveStatus(f"degraded: {', '.join(bad)}"))
-        event.add_status(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
+        for st in self._interface_statuses(caps.get("interfaces", {})):
+            event.add_status(st)
 
     # ------------------------------------------------------------------ workload queries
     def _http(self, path: str, method: str = "GET") -> str | None:
