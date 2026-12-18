@@ -128,6 +128,7 @@ class Runtime:
         c = self.capabilities.get(iface)
         if c is not None and c.status == "pending" and iface == SFTP_IF:
             self.capabilities[iface] = Capability(c.interface, c.standard, c.url, "supported", "", c.checked)
+            self.m.interface_supported.labels(self.settings.source.id, iface).set(1)   # confirmed by a read
         self.m.interface_up.labels(self.settings.source.id, iface).set(1)
         self.m.interface_last_success.labels(self.settings.source.id, iface).set(time.time())
 
@@ -166,6 +167,8 @@ class Runtime:
                 c = Capability(PROV_IF, c.standard, c.url, mns_down.status, mns_down.detail, c.checked)
             elif k == PROV_IF and prev is not None and prev.status in ("supported", "not_offered", "unauthorized"):
                 c = prev                                              # keep what the reads found
+            elif k == SFTP_IF and c.status == "pending" and prev is not None and prev.status == "supported":
+                c = prev                                              # a read already confirmed it
             caps[k] = c
             self.m.interface_supported.labels(self.settings.source.id, k).set(
                 1 if c.status in ("supported", "listening") else 0)

@@ -90,6 +90,11 @@ async def test_reads_new_files_once_and_never_writes(sftp_server, runtime_factor
     parsed = {l["result"]: v for l, v in samples(rt, "smo_pm_files_total")}
     assert parsed["parsed"] == 2 and parsed["invalid"] == 1
     assert await rt.sync_sftp_files() == 0                         # read once
+    sup = {l["interface"]: v for l, v in samples(rt, "smo_interface_supported")}
+    assert sup["sftp-pm-files"] == 1                               # dashboard 20 "Offered" follows the read
+    await rt.rediscover()                                          # the hourly rediscovery keeps it
+    assert rt.capabilities["sftp-pm-files"].status == "supported"
+    assert {l["interface"]: v for l, v in samples(rt, "smo_interface_supported")}["sftp-pm-files"] == 1
     assert WRITES == [] and not any(p.endswith(b"notes.txt") or p.endswith(b"old.xml") for p in READS)
     await rt.client.aclose()
 
