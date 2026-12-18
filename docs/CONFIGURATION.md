@@ -38,7 +38,8 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | Key | Default | Meaning |
 |---|---|---|
 | `fault.enabled` | true | |
-| `fault.interface` [fault-interface] | `auto` | Alarm source standard: `auto` (the 3GPP Fault MnS when the system offers it, else TMF642; decided at start-up), `3gpp-fault-mns` or `tmf642-alarm-management` |
+| `fault.interface` [fault-interface] | `auto` | Alarm source standard: `auto` (the 3GPP Fault MnS when the system offers it, else the TS 28.111 alarm list when `alarm_list_dn` is set and offered, else TMF642; decided at start-up), `3gpp-fault-mns`, `3gpp-alarm-list` or `tmf642-alarm-management` |
+| `fault.alarm_list_dn` [alarm-list-dn] | — | DN whose TS 28.111 AlarmList is read with the Provisioning MnS (3GPP Release 18 onwards, where the Fault Supervision MnS was moved out of TS 28.532; also O-RAN R1 fault management, with `source.paths.provisioning_version: v1`). `,AlarmList=1` is added unless the DN names an AlarmList. Polled every `poll_interval_s`; `fault.subscribe` does not apply |
 | `fault.poll_interval_s` [fault-poll-interval] | 60 | Full alarm-list reconciliation |
 | `fault.subscribe` [fault-subscribe] | false | Own subscription (opt-in): TS 28.532 `/subscriptions` or TMF642 `/hub` |
 | `fault.callback_base_url` [callback-base-url] | — | How the producer reaches `:8443` |
@@ -57,6 +58,18 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `pm_files.max_file_bytes` | 20 MB | Also bounds decompression |
 | `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; the token is sent to them) |
 | `pm_files.rewrite_file_hosts` [pm-rewrite-file-hosts] | [] | Fetch these hosts' files through the MnSRoot host (NAT, certificate mismatch) |
+| `pm_files.sftp.enabled` [pm-sftp-host set] | false | Read TS 32.435 files (`.xml`, `.xml.gz`) that the system exports to an SFTP directory. Read only: list and read, never write, rename or delete |
+| `pm_files.sftp.host`, `.port` [pm-sftp-host, pm-sftp-port] | —, 22 | SFTP server |
+| `pm_files.sftp.username` [pm-sftp-user] | — | |
+| `pm_files.sftp.password_file` / `.private_key_file` [secret keys `sftp-password` / `sftp-private-key`] | — | One of the two |
+| `pm_files.sftp.host_key_sha256` [pm-sftp-host-key] | — | Required: the server's host key fingerprint, `SHA256:<base64>` (`ssh-keyscan <host> \| ssh-keygen -lf -`). Another key is refused (status `host_key_mismatch`) |
+| `pm_files.sftp.directory` [pm-sftp-directory], `.patterns` [pm-sftp-patterns] | `.`, `*.xml`, `*.xml.gz` | Where and which files. Files older than `pm_files.lookback_s` are skipped; each file is read once |
+| `pm_files.sftp.interval_s` [pm-interval] | 300 | |
+| `r1.enabled` [r1-dme-types set] | false | O-RAN R1 data management and exposure, consumer side (R1AP clause 7) |
+| `r1.api_root` [r1-api-root] | `source.url` | R1 apiRoot (https) |
+| `r1.dme_type_ids` [r1-dme-types] | [] | DME types to request, `{namespace}:{name}:{version}`. Each interval: one data request per type (ONE_TIME, PULL_HTTP); the connector creates its own data job, pulls the data and deletes the job. Items that are TS 28.111 alarm records (alarms, source `<id>-r1`, the whole active set) or VES 7.x events (measurements, faults) are used; others are counted in `smo_r1_items_total{kind="unrecognized"}`. `show-standards-coverage` lists the types the system offers |
+| `r1.production_job_definition` | {} | productionJobDefinition sent with each request |
+| `r1.interval_s` [r1-interval] | 300 | |
 | `ves.enabled` [ves-enabled] | false | VES receiver on `:8443` |
 | `ves.basic_auth_user` [ves-user], `ves.basic_auth_password_file` | — | Expected sender credentials |
 | `ves.accept_fault` | false | Also keep VES fault events (separate `<id>-ves` source) |

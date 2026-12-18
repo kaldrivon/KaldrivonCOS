@@ -17,7 +17,12 @@ from typing import Awaitable, Callable, Optional
 import httpx
 from prometheus_client import CollectorRegistry
 
+from .adapters.threegpp.alarmlist import AlarmListMnS
 from .adapters.threegpp.fault import FaultMnS
+from .adapters.oran.r1_dme import INTERFACE as R1_IF, R1Dme, kind_of
+from .adapters.ves import receiver as ves
+from .models.alarm import from_alarm_record
+from .collection.sftp_files import INTERFACE as SFTP_IF, SftpFiles
 from .adapters.threegpp.filedata import INTERFACE as FILE_IF, FileDataReporting
 from .adapters.threegpp.intent import INTERFACE as INTENT_IF, IntentReports, IntentStatus
 from .adapters.threegpp.provisioning import INTERFACE as PROV_IF, ProvMnS
@@ -39,7 +44,7 @@ from .security.http import GuardedClient, is_tls_error
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
-MNS_PROBED = ("3gpp-fault-mns", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
+MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
@@ -53,21 +58,31 @@ class Runtime:
         self.registry = CollectorRegistry()
         self.m = Instruments(self.registry)
         self.events = events or EventSink(on_emit=lambda r: self.m.events_emitted.labels(r["event"]).inc())
-        fault_cls = Tmf642Alarms if s.fault_interface() == Tmf642Alarms.INTERFACE else FaultMnS
-        self.client = GuardedClient(s.source, fault_cls.write_patterns(s) + FileDataReporting.write_patterns(s),
+        fault_cls = {Tmf642Alarms.INTERFACE: Tmf642Alarms, AlarmListMnS.INTERFACE: AlarmListMnS}.get(
+            s.fault_interface(), FaultMnS)
+        self.client = GuardedClient(s.source, fault_cls.write_patterns(s) + FileDataReporting.write_patterns(s)
+                                    + R1Dme.write_patterns(s),
                                     transport=transport)
         self.sem = asyncio.Semaphore(s.source.max_concurrency)
         if fault_cls is Tmf642Alarms:
             self.fault = Tmf642Alarms(s, self.client)
+        elif fault_cls is AlarmListMnS:
+            self.fault = AlarmListMnS(s, self.client)
         else:
             self.fault = FaultMnS(s, self.client) if s.source.mns_root else None
         self.fault_if = fault_cls.INTERFACE
         self.prov = ProvMnS(s, self.client) if s.source.mns_root else None
         self.files = FileDataReporting(s, self.client) if s.source.mns_root else None
+        self.sftp = (SftpFiles(s.pm_files.sftp, s.pm_files.max_file_bytes, s.pm_files.lookback_s)
+                     if s.pm_files.sftp.enabled else None)
         self.tmf639 = Tmf639(s, self.client) if s.source.tmf639_base else None
         self.intent_reader = IntentReports(self.prov) if self.prov else None
         self.alarms = AlarmStore(s.source.id, self._on_alarm)
         self.ves_alarms = AlarmStore(f"{s.source.id}-ves", self._on_alarm)
+        self.r1 = R1Dme(s, self.client) if s.r1.enabled else None
+        self.r1_alarms = AlarmStore(f"{s.source.id}-r1", self._on_alarm)
+        self._r1_alarm_types: set[str] = set()
+        self._r1_warned: set[str] = set()
         self.pm = PmStore(s.cardinality, s.stale_after_s)
         self.inventory = InventoryStore()
         self.intents: dict[str, IntentStatus] = {}
@@ -91,7 +106,8 @@ class Runtime:
 
     # ------------------------------------------------------------------ helpers
     def alarm_stores(self) -> list[AlarmStore]:
-        return [self.alarms] + ([self.ves_alarms] if self.settings.ves.accept_fault else [])
+        return ([self.alarms] + ([self.ves_alarms] if self.settings.ves.accept_fault else [])
+                + ([self.r1_alarms] if self.r1 else []))
 
     def _on_alarm(self, kind: str, a: Alarm, reason: str) -> None:
         self.m.alarm_events.labels(a.source, kind, reason).inc()
@@ -106,6 +122,9 @@ class Runtime:
 
     def _ok(self, iface: str) -> None:
         self.failures.pop(iface, None)
+        c = self.capabilities.get(iface)
+        if c is not None and c.status == "pending" and iface == SFTP_IF:
+            self.capabilities[iface] = Capability(c.interface, c.standard, c.url, "supported", "", c.checked)
         self.m.interface_up.labels(self.settings.source.id, iface).set(1)
         self.m.interface_last_success.labels(self.settings.source.id, iface).set(time.time())
 
@@ -258,6 +277,93 @@ class Runtime:
         for k in [k for k, t in self.processed_files.items() if t < cutoff]:
             del self.processed_files[k]
         return done
+
+    async def sync_sftp_files(self) -> int:
+        """New measurement files in the SFTP directory (read only). A file is read once (name, time and size)."""
+        src = self.settings.source.id
+        done = 0
+        async for rf, data in self.sftp.list_and_fetch(set(self.processed_files)):
+            if isinstance(data, ValueError):
+                self.m.pm_files.labels(src, "invalid").inc()
+                self.events.emit("pm.file_invalid", level="warning", source=src, file=rf.name, reason=str(data)[:300],
+                                 via="sftp")
+                self.processed_files[rf.key] = time.time()
+                continue
+            if isinstance(data, Exception):
+                raise data
+            try:
+                parsed = pm_xml.parse(data)
+            except (ValueError, SyntaxError) as e:
+                self.m.pm_files.labels(src, "invalid").inc()
+                self.m.pm_parse_failures.labels(src, SFTP_IF).inc()
+                self.events.emit("pm.file_invalid", level="warning", source=src, file=rf.name, reason=str(e)[:300],
+                                 via="sftp")
+                self.processed_files[rf.key] = time.time()
+                continue
+            kept = self.pm.add(parsed.samples)
+            self.m.pm_files.labels(src, "parsed").inc()
+            self.events.emit("pm.file_processed", source=src, file=rf.name, samples=len(parsed.samples), kept=kept,
+                             sender=parsed.sender, begin=parsed.begin, end=parsed.end, via="sftp")
+            self.processed_files[rf.key] = time.time()
+            done += 1
+        self._ok(SFTP_IF)
+        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
+        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
+            del self.processed_files[k]
+        return done
+
+    async def sync_r1(self) -> int:
+        """One data request per configured DME type (O-RAN R1 DME). Items in a standard format are used."""
+        src = self.settings.source.id
+        types = await self._timed(R1_IF, self.r1.discover)
+        alarms, alarm_answers, n = [], 0, 0
+        for tid in self.settings.r1.dme_type_ids:
+            if tid not in types or not self.r1.offers_one_time_pull(tid):
+                if tid not in self._r1_warned:
+                    self._r1_warned.add(tid)
+                    self.events.emit("r1.type_not_available", level="warning", source=src, dme_type=tid,
+                                     reason="not offered" if tid not in types else "no one-time HTTP pull delivery")
+                continue
+            items = await self._timed(R1_IF, lambda tid=tid: self.r1.request(tid))
+            kinds: dict[str, int] = {}
+            for it in items:
+                k = kind_of(it)
+                kinds[k] = kinds.get(k, 0) + 1
+                if k == "alarm_record":
+                    alarms.append(from_alarm_record(self.r1_alarms.source, it["alarmId"], it))
+                elif k == "ves_event":
+                    ev = it.get("event") if isinstance(it.get("event"), dict) else it
+                    try:
+                        samples = ves.measurement_samples(ev)
+                        if samples:
+                            self.pm.add(samples)
+                        elif (fa := ves.fault_alarm(self.r1_alarms.source, ev)):
+                            nt, a = fa
+                            self.r1_alarms.notify(nt, {"alarmId": a.alarm_id, "notificationType": nt,
+                                                       "eventTime": a.changed.isoformat() if a.changed else None,
+                                                       "objectInstance": a.object_instance,
+                                                       "perceivedSeverity": a.severity,
+                                                       "probableCause": a.probable_cause,
+                                                       "specificProblem": a.specific_problem,
+                                                       "alarmType": a.alarm_type})
+                    except ves.VesError:
+                        kinds["unrecognized"] = kinds.get("unrecognized", 0) + 1
+            for k, c in kinds.items():
+                self.m.r1_items.labels(src, tid, k).inc(c)
+            if kinds.get("alarm_record"):
+                self._r1_alarm_types.add(tid)
+            if tid in self._r1_alarm_types:
+                alarm_answers += 1
+            if kinds.get("unrecognized") and f"unrecognized:{tid}" not in self._r1_warned:
+                self._r1_warned.add(f"unrecognized:{tid}")
+                self.events.emit("r1.items_unrecognized", level="warning", source=src, dme_type=tid,
+                                 items=kinds["unrecognized"],
+                                 reason="items are not TS 28.111 alarm records or VES events")
+            n += len(items)
+        if alarm_answers:
+            self.r1_alarms.reconcile(alarms)               # a data request returns the whole active set
+        self._ok(R1_IF)
+        return n
 
     async def process_file(self, info: dict, via: str = "list") -> bool:
         """Fetch and parse one announced or listed file once. True when its samples were stored."""
@@ -532,11 +638,16 @@ class Runtime:
         if self.fault and s.fault.enabled:
             t.append(asyncio.create_task(self._loop("fault", self.fault_if, s.fault.poll_interval_s, self.sync_alarms,
                                                     self._reconcile_now), name="fault"))
-            if s.fault.subscribe:
+            if s.fault.subscribe and self.fault_if != AlarmListMnS.INTERFACE:     # the alarm list is polled
                 t.append(asyncio.create_task(self._subscription_loop(), name="fault-subscription"))
         if s.inventory.enabled and (self.tmf639 or s.inventory.dns):
             t.append(asyncio.create_task(self._loop("inventory", "inventory",
                                                     s.inventory.interval_s, self.sync_inventory), name="inventory"))
+        if self.r1:
+            t.append(asyncio.create_task(self._loop("r1", R1_IF, s.r1.interval_s, self.sync_r1), name="r1"))
+        if self.sftp:
+            t.append(asyncio.create_task(self._loop("pm-sftp", SFTP_IF, s.pm_files.sftp.interval_s,
+                                                    self.sync_sftp_files), name="pm-sftp"))
         if self.files and s.pm_files.enabled:
             t.append(asyncio.create_task(self._loop("pm", FILE_IF, s.pm_files.interval_s, self.sync_pm_files), name="pm"))
             if s.pm_files.subscribe:

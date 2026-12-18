@@ -4,7 +4,8 @@ With only the system's address configured, the connector fills in the standard l
 and asks each one once, read-only, whether it is offered. Locations that were filled in and answer "not offered"
 (HTTP 404/405/501) are dropped, so no loop keeps polling an interface the system does not have. Locations given
 explicitly are never dropped. `fault.interface: auto` becomes the 3GPP Fault MnS when the system offers it, else
-TMF642 when that is offered.
+the TS 28.111 alarm list (when fault.alarm_list_dn is set and the system offers it), else TMF642 when that is
+offered.
 
 When the system cannot be reached yet (or TLS fails), nothing is dropped and `auto` follows the static rule
 (Settings.fault_interface); the capability metrics then show what is wrong.
@@ -46,12 +47,12 @@ async def resolve(s: Settings, transport: Optional[httpx.AsyncBaseTransport] = N
     finally:
         await client.aclose()
     st = {k: c.status for k, c in caps.items()}
-    probed = [v for k, v in st.items() if k in ("3gpp-fault-mns", "3gpp-file-data-reporting-mns",
+    probed = [v for k, v in st.items() if k in ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns",
                                                  "tmf642-alarm-management", "tmf639-resource-inventory")]
     complete = not any(v in ("unreachable", "tls_error") for v in probed)
     drop: dict = {}
     if complete:
-        mns = [st.get("3gpp-fault-mns"), st.get("3gpp-file-data-reporting-mns")]
+        mns = [st.get("3gpp-fault-mns"), st.get("3gpp-alarm-list"), st.get("3gpp-file-data-reporting-mns")]
         mns = [v for v in mns if v and v != "not_configured"]
         if "mns_root" in derived and mns and all(v == "not_offered" for v in mns):
             drop["mns_root"] = None
@@ -67,6 +68,8 @@ async def resolve(s: Settings, transport: Optional[httpx.AsyncBaseTransport] = N
     if s.fault.interface == "auto":
         if st.get("3gpp-fault-mns") in PRESENT and src.mns_root:
             chosen = "3gpp-fault-mns"
+        elif st.get("3gpp-alarm-list") in PRESENT and src.mns_root and s.fault.alarm_list_dn:
+            chosen = "3gpp-alarm-list"
         elif st.get("tmf642-alarm-management") in PRESENT and src.tmf642_base:
             chosen = "tmf642-alarm-management"
         else:

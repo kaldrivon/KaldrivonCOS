@@ -564,3 +564,71 @@ def test_secrets_never_in_status_logs_or_action_results(tmp_path, monkeypatch, c
     assert (tmp_path / "secrets" / "ves-password").read_text() == VES_PASSWORD  # delivered to the workload only
     for value in (TOKEN, VES_PASSWORD, "proxy-pa55", PROXY):
         assert value not in everything
+
+
+# ------------------------------------------------------------------ 0.2.0: alarm list, SFTP files, R1 DME
+FP = "SHA256:" + "A" * 43
+
+
+def _cfg(tmp_path) -> dict:
+    return yaml.safe_load((tmp_path / "config.yaml").read_text())
+
+
+def test_alarm_list_sftp_and_r1_render(tmp_path):
+    s = testing.Secret(tracked_content={"token": "t", "sftp-password": "sftp-pw-value"}, owner=None)
+    st = testing.State(
+        leader=True,
+        containers={container(tmp_path)},
+        secrets={s},
+        relations={testing.PeerRelation("smo-peers")},
+        config={
+            "smo-url": "https://smo.example:8770",
+            "credentials-secret": s.id,
+            "fault-interface": "3gpp-alarm-list",
+            "alarm-list-dn": "SubNetwork=1",
+            "pm-sftp-host": "files.example",
+            "pm-sftp-user": "pm",
+            "pm-sftp-host-key": FP,
+            "pm-sftp-directory": "/export/pm",
+            "r1-dme-types": "example.std:alarm-records:1.0.0",
+        },
+    )
+    ctx().run(ctx().on.config_changed(), st)
+    cfg = _cfg(tmp_path)
+    assert cfg["fault"]["interface"] == "3gpp-alarm-list" and cfg["fault"]["alarm_list_dn"] == "SubNetwork=1"
+    sftp = cfg["pm_files"]["sftp"]
+    assert sftp["host_key_sha256"] == FP and sftp["password_file"].endswith("sftp-password")
+    assert (tmp_path / "secrets" / "sftp-password").read_text() == "sftp-pw-value"
+    assert cfg["r1"]["dme_type_ids"] == ["example.std:alarm-records:1.0.0"]
+    assert "sftp-pw-value" not in (tmp_path / "config.yaml").read_text()
+
+
+def test_new_option_problems(tmp_path):
+    base = {"smo-url": "https://smo.example:8770", "credentials-secret": secret().id}
+    for extra, msg in (
+        ({"fault-interface": "3gpp-alarm-list"}, "needs alarm-list-dn"),
+        ({"pm-sftp-host": "files.example", "pm-sftp-user": "pm"}, "needs pm-sftp-host-key"),
+        ({"r1-dme-types": "a:b:1", "smo-url": "", "mns-root": "https://smo.example/3GPPManagement"}, "r1-dme-types"),
+    ):
+        st = testing.State(containers={container(tmp_path)}, secrets={secret()}, config={**base, **extra})
+        out = ctx().run(ctx().on.config_changed(), st)
+        assert out.unit_status.name == "blocked" and msg in out.unit_status.message, out.unit_status
+
+
+def test_sftp_needs_a_credential(tmp_path):
+    s = secret()
+    st = testing.State(
+        containers={container(tmp_path)},
+        secrets={s},
+        config={
+            "smo-url": "https://smo.example:8770",
+            "credentials-secret": s.id,
+            "pm-sftp-host": "files.example",
+            "pm-sftp-user": "pm",
+            "pm-sftp-host-key": FP,
+        },
+    )
+    out = ctx().run(ctx().on.config_changed(), st)
+    assert out.unit_status == ops.BlockedStatus(
+        "credentials-secret has no `sftp-password` or `sftp-private-key` (needed by pm-sftp-host)"
+    )

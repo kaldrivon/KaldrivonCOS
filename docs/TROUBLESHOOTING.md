@@ -31,6 +31,17 @@ Threshold is an example; tune it.
 - No files listed: the producer has no files in the lookback window. Some management systems write files only
   after an export has been requested.
 - `smo_pm_values_unavailable` grows: the producer sends empty results; they are not shown as zero on purpose.
+- SFTP (`sftp-pm-files`): `host_key_mismatch` → the server presents another host key than
+  `pm_files.sftp.host_key_sha256` (compare it with `ssh-keyscan <host> | ssh-keygen -lf -`, then update the option);
+  `unauthorized` → user name, password or key refused; no files → check `directory`, `patterns` and that the files
+  are newer than `pm_files.lookback_s`. Files are read once each (name, time, size) and never removed.
+
+## R1 data
+- `smo_r1_items_total{kind="unrecognized"}` grows (Loki `r1.items_unrecognized`): the DME type's items are not
+  TS 28.111 alarm records or VES events. R1 leaves each type's format to its producer; ask for a type that delivers
+  one of these standard formats.
+- Loki `r1.type_not_available`: the type is not offered, or not as a one-time data request pulled over HTTP.
+  `show-standards-coverage` lists the types the system offers.
 
 ## PRB
 `SmoHighPrbUtilisation` only fires for producers that use TS 28.552 names and percentages. Check the unit.

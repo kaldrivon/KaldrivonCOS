@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 — unreleased (on edge for testing)
+
+- **3GPP TS 28.111 alarm list.** Alarms can be read from an AlarmList with the Provisioning MnS, the form 3GPP uses
+  from Release 18 onwards (the Fault Supervision MnS was moved out of TS 28.532) and O-RAN R1 uses for fault
+  management. `fault.interface: 3gpp-alarm-list` with `fault.alarm_list_dn`; `auto` takes it when the Fault
+  Supervision MnS is not offered. Charm: `alarm-list-dn`. Polled; read only.
+- **Measurement files from SFTP.** TS 32.435 files (`.xml`, `.xml.gz`) that a management system exports to an SFTP
+  server are read (`pm_files.sftp`; charm: `pm-sftp-host`, `pm-sftp-user`, `pm-sftp-host-key`,
+  `pm-sftp-directory`, secret key `sftp-password` or `sftp-private-key`). The host key must match the configured
+  SHA-256 fingerprint. Read only: list and read, never write, rename or delete.
+- **O-RAN R1 data management and exposure.** The connector can request data from R1 DME types (one-time data
+  requests pulled over HTTPS; its own data jobs are created and deleted each time). Items that are TS 28.111 alarm
+  records or VES 7.x events are used; others are counted. `show-standards-coverage` lists the DME types offered.
+  Charm: `r1-dme-types`, `r1-api-root`, `r1-interval`.
+- New metric `smo_r1_items_total`; dashboard 20 lists the new interfaces.
+- The image now includes asyncssh (EPL-2.0 OR GPL-2.0-or-later) and its dependencies (cryptography, cffi,
+  pycparser) for SFTP.
+
 ## 0.1.6 — 2026-12-17
 
 From the Charmhub listing review:

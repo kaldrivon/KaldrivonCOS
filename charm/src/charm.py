@@ -138,18 +138,49 @@ class SmoObservabilityCharm(ops.CharmBase):
             common_name=self.app.name, sans_dns=frozenset(dns), sans_ip=frozenset(ips) or None
         )
 
+    def _collection_problems(self, url) -> list[str]:
+        """Options of the alarm list, SFTP files and R1 (kept apart to keep _problems readable)."""
+        c = self.config
+        out: list[str] = []
+        if c.get("fault-interface") == "3gpp-alarm-list" and not (
+            c.get("alarm-list-dn") and (c.get("mns-root") or url)
+        ):
+            out.append("fault-interface 3gpp-alarm-list needs alarm-list-dn and smo-url or mns-root")
+        elif c.get("fault-interface") == "3gpp-alarm-list" and c.get("fault-subscribe"):
+            out.append("fault-subscribe does not apply to 3gpp-alarm-list (the alarm list is polled): turn it off")
+        if c.get("alarm-list-dn") and not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9-]*=[^,]+(,[A-Za-z][A-Za-z0-9-]*=[^,]+)*", str(c["alarm-list-dn"]).replace(", ", ",")
+        ):
+            out.append("alarm-list-dn is a DN such as SubNetwork=1")
+        if c.get("pm-sftp-host"):
+            if not c.get("pm-sftp-user"):
+                out.append("pm-sftp-host needs pm-sftp-user")
+            if not re.fullmatch(r"SHA256:[A-Za-z0-9+/=]{20,}", str(c.get("pm-sftp-host-key") or "")):
+                out.append("pm-sftp-host needs pm-sftp-host-key (SHA256:<base64>, from ssh-keyscan | ssh-keygen -lf -)")
+        if _split(c.get("r1-dme-types", ""), ",") and not (c.get("r1-api-root") or url):
+            out.append("r1-dme-types needs smo-url or r1-api-root")
+        return out
+
     def _problems(self) -> list[str]:
         c = self.config
         out = []
-        for k in ("smo-url", "mns-root", "tmf639-base", "tmf642-base", "callback-base-url", "oauth2-token-url"):
+        for k in (
+            "smo-url",
+            "mns-root",
+            "tmf639-base",
+            "tmf642-base",
+            "callback-base-url",
+            "oauth2-token-url",
+            "r1-api-root",
+        ):
             v = str(c.get(k) or "")
             if v and not v.startswith("https://"):
                 out.append(f"{k} must start with https://")
         url = c.get("smo-url")
         if not url and not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
             out.append("set smo-url (the management system's https address)")
-        if c.get("fault-interface") not in ("auto", "3gpp-fault-mns", "tmf642-alarm-management"):
-            out.append("fault-interface is auto, 3gpp-fault-mns or tmf642-alarm-management")
+        if c.get("fault-interface") not in ("auto", "3gpp-fault-mns", "3gpp-alarm-list", "tmf642-alarm-management"):
+            out.append("fault-interface is auto, 3gpp-fault-mns, 3gpp-alarm-list or tmf642-alarm-management")
         elif c.get("fault-interface") == "tmf642-alarm-management" and not (c.get("tmf642-base") or url):
             out.append("fault-interface tmf642-alarm-management needs smo-url or tmf642-base")
         elif c.get("fault-interface") == "3gpp-fault-mns" and not (c.get("mns-root") or url):
@@ -164,6 +195,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append("pm-subscribe needs callback-base-url")
         if c.get("pm-streaming") and not c.get("callback-base-url"):
             out.append("pm-streaming needs callback-base-url")
+        out += self._collection_problems(url)
         if c.get("ha-mode") not in ("single", "kubernetes-lease"):
             out.append("ha-mode is single or kubernetes-lease")
         if str(c.get("log-level")) not in ("DEBUG", "INFO", "WARNING", "ERROR"):
@@ -181,6 +213,8 @@ class SmoObservabilityCharm(ops.CharmBase):
         key = "client-secret" if self.config.get("oauth2-token-url") else "token"
         if not content.get(key):
             return None, f"credentials-secret has no `{key}` value (missing or empty)"
+        if self.config.get("pm-sftp-host") and not (content.get("sftp-password") or content.get("sftp-private-key")):
+            return None, "credentials-secret has no `sftp-password` or `sftp-private-key` (needed by pm-sftp-host)"
         return content, None
 
     def _tls(self) -> tuple[str | None, str | None]:
@@ -250,7 +284,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 return f"https://{u.netloc}"
         return None
 
-    def render(self, has_ves_password: bool, tls: bool) -> dict:
+    def render(self, has_ves_password: bool, tls: bool, sftp_key: bool = False) -> dict:
         """The connector configuration (same schema as the standalone YAML; see docs/CONFIGURATION.md)."""
         c = self.config
         source: dict = {
@@ -282,6 +316,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "source": source,
             "fault": {
                 "interface": str(c["fault-interface"]),
+                **({"alarm_list_dn": str(c["alarm-list-dn"]).replace(", ", ",")} if c.get("alarm-list-dn") else {}),
                 "poll_interval_s": int(c["fault-poll-interval"]),
                 "subscribe": bool(c["fault-subscribe"]),
                 **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {}),
@@ -296,6 +331,27 @@ class SmoObservabilityCharm(ops.CharmBase):
                 "subscribe": bool(c["pm-subscribe"]),
                 "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
                 "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ","),
+                **(
+                    {
+                        "sftp": {
+                            "enabled": True,
+                            "host": str(c["pm-sftp-host"]),
+                            "port": int(c["pm-sftp-port"]),
+                            "username": str(c["pm-sftp-user"]),
+                            "host_key_sha256": str(c["pm-sftp-host-key"]),
+                            "directory": str(c["pm-sftp-directory"] or "."),
+                            "patterns": _split(c["pm-sftp-patterns"], ",") or ["*.xml", "*.xml.gz"],
+                            "interval_s": int(c["pm-interval"]),
+                            **(
+                                {"private_key_file": f"{SECRETS}/sftp-private-key"}
+                                if sftp_key
+                                else {"password_file": f"{SECRETS}/sftp-password"}
+                            ),
+                        }
+                    }
+                    if c.get("pm-sftp-host")
+                    else {}
+                ),
             },
             "ves": {
                 "enabled": bool(c["ves-enabled"]),
@@ -332,6 +388,18 @@ class SmoObservabilityCharm(ops.CharmBase):
                 "enabled": bool(c["pm-streaming"]),
                 **({"path_token_file": f"{SECRETS}/stream-target"} if c["pm-streaming"] else {}),
             },
+            **(
+                {
+                    "r1": {
+                        "enabled": True,
+                        "dme_type_ids": _split(c["r1-dme-types"], ","),
+                        "interval_s": int(c["r1-interval"]),
+                        **({"api_root": str(c["r1-api-root"])} if c.get("r1-api-root") else {}),
+                    }
+                }
+                if _split(c.get("r1-dme-types", ""), ",")
+                else {}
+            ),
             "state_dir": STATE_DIR,
             "stale_after_s": int(c["stale-after"]),
             "log_level": str(c["log-level"]),
@@ -508,6 +576,13 @@ class SmoObservabilityCharm(ops.CharmBase):
             changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
         if creds.get("ves-password"):
             changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
+        if self.config.get("pm-sftp-host"):
+            if creds.get("sftp-private-key"):
+                changed |= self._push(
+                    f"{SECRETS}/sftp-private-key", creds["sftp-private-key"].strip() + "\n", secret=True
+                )
+            else:
+                changed |= self._push(f"{SECRETS}/sftp-password", creds["sftp-password"], secret=True)
         if self.config.get("pm-streaming"):
             st = self._stream_secret()
             if not st:
@@ -521,7 +596,11 @@ class SmoObservabilityCharm(ops.CharmBase):
             changed |= self._push(f"{CONF_DIR}/tls/server.key", key, secret=True)
         self.container.make_dir(STATE_DIR, make_parents=True, user_id=WORKLOAD_UID, group_id=WORKLOAD_UID)
         changed |= self._push(
-            CONF, yaml.safe_dump(self.render(bool(creds.get("ves-password")), bool(cert and key)), sort_keys=False)
+            CONF,
+            yaml.safe_dump(
+                self.render(bool(creds.get("ves-password")), bool(cert and key), bool(creds.get("sftp-private-key"))),
+                sort_keys=False,
+            ),
         )
         self.container.add_layer(SERVICE, self._layer(), combine=True)
         if changed:
@@ -573,8 +652,21 @@ class SmoObservabilityCharm(ops.CharmBase):
             k
             for k, v in ifs.items()
             if v.get("status")
-            in ("unauthorized", "unreachable", "tls_error", "error", "invalid", "rate_limited", "unavailable")
+            in (
+                "unauthorized",
+                "unreachable",
+                "tls_error",
+                "error",
+                "invalid",
+                "rate_limited",
+                "unavailable",
+                "host_key_mismatch",
+            )
         )
+        if any(v.get("status") == "host_key_mismatch" for v in ifs.values()):
+            event.add_status(
+                ops.BlockedStatus("SFTP server's host key is not pm-sftp-host-key: compare it, then update the option")
+            )
         # Nothing is collected until someone acts (trust the new certificate, or bring the management system back):
         # blocked, because it needs a human. Some interfaces failing while others work stays active ("degraded").
         if any(v.get("status") == "tls_error" for v in ifs.values()):
@@ -655,6 +747,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "prov-mns": ("3gpp-prov-mns", "mns_root"),
             "tmf642": ("tmf642-alarm-management", "tmf642_base"),
             "tmf639": ("tmf639-resource-inventory", "tmf639_base"),
+            "alarm-list": ("3gpp-alarm-list", "mns_root"),
         }
         caps = self._capabilities()
         ifs = (caps or {}).get("interfaces", {})
@@ -666,6 +759,24 @@ class SmoObservabilityCharm(ops.CharmBase):
             "intent-reports": str(len(cfg["intent"]["report_dns"])),
             "based-on": "connector discovery" if caps else "configuration only (connector not answering)",
         }
+        results["sftp-pm-files"] = (
+            (
+                "True"
+                if ifs.get("sftp-pm-files", {}).get("status") == "supported"
+                else f"False ({ifs.get('sftp-pm-files', {}).get('status', 'not_configured')})"
+            )
+            if caps
+            else str(bool(cfg["pm_files"].get("sftp")))
+        )
+        results["r1-dme"] = (
+            (
+                "True"
+                if ifs.get("r1-dme", {}).get("status") == "supported"
+                else f"False ({ifs.get('r1-dme', {}).get('status', 'not_configured')})"
+            )
+            if caps
+            else str(bool(cfg.get("r1")))
+        )
         for key, (iface, option) in names.items():
             if caps:
                 status = ifs.get(iface, {}).get("status", "not_configured")
@@ -732,6 +843,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 ),
                 "note": "not_offered: the management system does not provide it; not_configured: "
                 "turned off in the connector's configuration",
+                **({"r1-dme-types": ", ".join(caps["r1_dme_types"])} if caps.get("r1_dme_types") else {}),
             }
         )
 

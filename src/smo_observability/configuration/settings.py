@@ -124,10 +124,17 @@ class SourceConfig(Strict):
 
 class FaultConfig(Strict):
     enabled: bool = True
-    interface: Literal["auto", "3gpp-fault-mns", "tmf642-alarm-management"] = Field(
+    interface: Literal["auto", "3gpp-fault-mns", "3gpp-alarm-list", "tmf642-alarm-management"] = Field(
         "auto", description="Which standard to read alarms from: 3GPP TS 28.532 Fault Supervision MnS "
-                            "(needs source.mns_root), TM Forum TMF642 (needs source.tmf642_base), or auto: the "
-                            "3GPP Fault MnS when the system offers it, else TMF642 (decided at start-up).")
+                            "(needs source.mns_root), the 3GPP TS 28.111 alarm list read with the Provisioning MnS "
+                            "(Rel-18 onwards and O-RAN R1 fault management; needs source.mns_root and "
+                            "fault.alarm_list_dn), TM Forum TMF642 (needs source.tmf642_base), or auto: the 3GPP Fault "
+                            "MnS when the system offers it, else the alarm list when alarm_list_dn is set and the "
+                            "system offers it, else TMF642 (decided at start-up).")
+    alarm_list_dn: Optional[str] = Field(None, pattern=r"^[A-Za-z][A-Za-z0-9-]*=[^,]+(,[A-Za-z][A-Za-z0-9-]*=[^,]+)*$",
+                                         description="DN of the object whose TS 28.111 AlarmList is read (for example "
+                                                     "SubNetwork=1), or of the AlarmList itself (…,AlarmList=1). "
+                                                     "',AlarmList=1' is added when the DN does not end in an AlarmList.")
     poll_interval_s: int = Field(60, ge=10, le=3600, description="Full alarm-list reconciliation period.")
     subscribe: bool = Field(False, description="Create the connector's own FaultMnS subscription (needs a token "
                                                "the producer allows to subscribe). Off by default.")
@@ -156,8 +163,38 @@ class InventoryConfig(Strict):
                                  "vendorName", "swVersion", "managedElementTypeList", "locationName"])
 
 
+class SftpConfig(Strict):
+    """Measurement files (TS 32.435 XML, optionally gzip) exported by the management system to an SFTP directory.
+    Read only: the connector lists and reads; it never writes, renames or deletes there."""
+    enabled: bool = False
+    host: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9.:_-]+$")
+    port: int = Field(22, ge=1, le=65535)
+    username: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9._@-]+$")
+    password_file: Optional[Path] = None
+    private_key_file: Optional[Path] = None
+    host_key_sha256: Optional[str] = Field(None, pattern=r"^SHA256:[A-Za-z0-9+/=]{20,}$",
+                                           description="The server's host key fingerprint (OpenSSH form "
+                                                       "SHA256:<base64>, as ssh-keyscan | ssh-keygen -lf - shows). "
+                                                       "Required: a server with another key is refused.")
+    directory: str = Field(".", max_length=1024)
+    patterns: list[str] = Field(default_factory=lambda: ["*.xml", "*.xml.gz"],
+                                description="File name patterns (fnmatch) to read.")
+    interval_s: int = Field(300, ge=30, le=86400)
+
+    @model_validator(mode="after")
+    def _complete(self):
+        if self.enabled:
+            missing = [f for f in ("host", "username", "host_key_sha256") if not getattr(self, f)]
+            if missing:
+                raise ValueError(f"pm_files.sftp needs {', '.join(missing)}")
+            if not (self.password_file or self.private_key_file):
+                raise ValueError("pm_files.sftp needs password_file or private_key_file")
+        return self
+
+
 class PmFilesConfig(Strict):
     enabled: bool = True
+    sftp: SftpConfig = Field(default_factory=SftpConfig)
     subscribe: bool = Field(False, description="Create the connector's own file data reporting subscription "
                                                "(notifyFileReady, TS 28.532): a file is fetched as soon as it is "
                                                "announced; listing every interval_s stays as the safety net. Needs "
@@ -234,8 +271,31 @@ class StreamingConfig(Strict):
     max_frame_bytes: int = Field(1_000_000, ge=1_000, le=50_000_000)
 
 
+class R1Config(Strict):
+    """O-RAN R1 data management and exposure, consumer side (R1AP clause 7): data requests for the listed DME types,
+    pulled over HTTP. Items in a published standard format are used (TS 28.111 AlarmRecords, VES 7.x events); others
+    are counted. Writes: only the connector's own data jobs (created and deleted every interval)."""
+    enabled: bool = False
+    api_root: Optional[HttpUrl] = Field(None, description="R1 apiRoot, e.g. https://smo:8770. Default: source.url.")
+    dme_type_ids: list[str] = Field(default_factory=list,
+                                    description="DME types to request, '{namespace}:{name}:{version}'. Empty: only "
+                                                "discover what the SMO offers (shown by show-standards-coverage).")
+    production_job_definition: dict = Field(default_factory=dict,
+                                            description="productionJobDefinition sent with each request (its schema "
+                                                        "is the DME type's dataProductionSchema).")
+    interval_s: int = Field(300, ge=30, le=86400)
+
+    @field_validator("api_root")
+    @classmethod
+    def _https(cls, v):
+        if v is not None and v.scheme != "https":
+            raise ValueError("r1.api_root must be https")
+        return v
+
+
 class Settings(Strict):
     source: SourceConfig
+    r1: R1Config = Field(default_factory=R1Config)
     fault: FaultConfig = Field(default_factory=FaultConfig)
     inventory: InventoryConfig = Field(default_factory=InventoryConfig)
     pm_files: PmFilesConfig = Field(default_factory=PmFilesConfig)
@@ -257,6 +317,16 @@ class Settings(Strict):
             raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
         if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root:
             raise ValueError("fault.interface 3gpp-fault-mns needs source.mns_root (or source.url)")
+        if self.fault.enabled and self.fault.interface == "3gpp-alarm-list":
+            if not self.source.mns_root or not self.fault.alarm_list_dn:
+                raise ValueError("fault.interface 3gpp-alarm-list needs source.mns_root (or source.url) and "
+                                 "fault.alarm_list_dn")
+            if self.fault.subscribe:
+                raise ValueError("fault.subscribe is not available with 3gpp-alarm-list (the alarm list is polled)")
+        if self.r1.enabled and not self.r1.api_root:
+            if not self.source.url:
+                raise ValueError("r1.enabled needs r1.api_root or source.url")
+            object.__setattr__(self.r1, "api_root", self.source.url)
         if self.pm_files.subscribe and not self.fault.callback_base_url:
             raise ValueError("pm_files.subscribe needs fault.callback_base_url (how the producer reaches the connector)")
         if self.streaming.enabled and not self.fault.callback_base_url:

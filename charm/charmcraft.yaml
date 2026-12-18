@@ -118,7 +118,18 @@ config:
     fault-interface:
       type: string
       default: auto
-      description: "Alarm source: auto (3GPP Fault MnS when offered, else TMF642), 3gpp-fault-mns or tmf642-alarm-management."
+      description: |
+        Alarm source: auto, 3gpp-fault-mns (TS 28.532 Fault Supervision MnS), 3gpp-alarm-list (the TS 28.111
+        alarm list read with the Provisioning MnS: 3GPP Release 18 onwards and O-RAN R1 fault management; needs
+        alarm-list-dn) or tmf642-alarm-management. auto takes the Fault MnS when offered, else the alarm list when
+        alarm-list-dn is set and offered, else TMF642.
+    alarm-list-dn:
+      type: string
+      default: ""
+      description: |
+        DN of the object whose TS 28.111 AlarmList is read, e.g. SubNetwork=1 (",AlarmList=1" is added), or of the
+        AlarmList itself. Used by fault-interface 3gpp-alarm-list and auto. The alarm list is polled every
+        fault-poll-interval; fault-subscribe does not apply to it.
     oauth2-token-url:
       type: string
       default: ""
@@ -188,6 +199,52 @@ config:
       type: string
       default: ""
       description: Comma-separated hosts in fileLocation to fetch through the MnSRoot host (NAT or certificate name mismatch).
+    pm-sftp-host:
+      type: string
+      default: ""
+      description: |
+        Read 3GPP TS 32.435 measurement files (.xml, .xml.gz) that the management system exports to an SFTP server.
+        Set the server's host name or address to turn this on. Read only: the connector lists and reads files and
+        never writes, renames or deletes there. Needs pm-sftp-user, pm-sftp-host-key and, in credentials-secret,
+        the key `sftp-password` or `sftp-private-key`.
+    pm-sftp-port:
+      type: int
+      default: 22
+      description: SFTP port.
+    pm-sftp-user:
+      type: string
+      default: ""
+      description: SFTP user name.
+    pm-sftp-host-key:
+      type: string
+      default: ""
+      description: |
+        The SFTP server's host key fingerprint, SHA256:<base64> (ssh-keyscan <host> | ssh-keygen -lf - shows it).
+        Required; a server that presents another key is refused.
+    pm-sftp-directory:
+      type: string
+      default: "."
+      description: Directory on the SFTP server that holds the measurement files.
+    pm-sftp-patterns:
+      type: string
+      default: "*.xml,*.xml.gz"
+      description: Comma-separated file name patterns to read.
+    r1-dme-types:
+      type: string
+      default: ""
+      description: |
+        O-RAN R1 data management and exposure: comma-separated DME type ids ({namespace}:{name}:{version}) to
+        request every r1-interval (one-time data requests, pulled over HTTPS; the connector creates and deletes its
+        own data jobs). Items that are TS 28.111 alarm records or VES 7.x events are used; others are counted.
+        show-standards-coverage lists the types the system offers.
+    r1-api-root:
+      type: string
+      default: ""
+      description: R1 apiRoot (https). Empty uses smo-url.
+    r1-interval:
+      type: int
+      default: 300
+      description: Seconds between R1 data requests (30-86400).
     measurement-allowlist:
       type: string
       default: ""

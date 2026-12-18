@@ -79,7 +79,8 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                 # discovery found it, but the latest collection failed: report that until the next success
                 d["status"], d["detail"] = rt.failures[k][0], "latest collection: " + rt.failures[k][1]
             out[k] = d
-        return JSONResponse({"source": src, "leader": rt.leader, "interfaces": out})
+        extra = {"r1_dme_types": sorted(rt.r1.types)} if rt.r1 else {}
+        return JSONResponse({"source": src, "leader": rt.leader, "interfaces": out, **extra})
 
     async def fault_notification(req: Request):
         if not hmac.compare_digest(req.path_params["secret"], rt.callback_secret):

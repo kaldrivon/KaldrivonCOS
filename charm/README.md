@@ -11,8 +11,11 @@ of their infrastructure, without vendor-specific integrations.
 **Read-only by design.** The connector never acknowledges or clears alarms, never changes configuration and never
 creates measurement jobs. It verifies TLS on every connection, and keeps its credentials in a Juju secret.
 
-- 3GPP TS 28.532 Fault Supervision MnS, or TM Forum TMF642: alarms (list, counts, optional notifications)
-- 3GPP TS 28.532 file data reporting MnS + TS 32.435 files; TS 28.532 streaming: performance measurements
+- 3GPP TS 28.532 Fault Supervision MnS, the TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1 fault
+  management), or TM Forum TMF642: alarms (list, counts, optional notifications)
+- 3GPP TS 28.532 file data reporting MnS + TS 32.435 files, TS 32.435 files from an SFTP directory; TS 28.532
+  streaming: performance measurements
+- O-RAN R1 data management and exposure (optional): alarm records and VES events in R1 data
 - TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only): network function inventory and locations
 - 3GPP TS 28.312 intent reports: intent fulfilment
 - ONAP VES 7.x: measurement and fault events pushed by the system (optional)
@@ -118,7 +121,12 @@ Usually two options are enough: `smo-url` and `credentials-secret`. `juju config
 lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
 
 - The system publishes an interface somewhere other than the standard location: `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name`
-- Force one alarm standard: `fault-interface` (`auto`, `3gpp-fault-mns`, `tmf642-alarm-management`)
+- Force one alarm standard: `fault-interface` (`auto`, `3gpp-fault-mns`, `3gpp-alarm-list`, `tmf642-alarm-management`)
+- Alarms from a TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1): `alarm-list-dn`, e.g. `SubNetwork=1`
+- Measurement files the system exports to an SFTP server: `pm-sftp-host`, `pm-sftp-user`, `pm-sftp-host-key`,
+  `pm-sftp-directory`; key `sftp-password` or `sftp-private-key` in the secret. Read only
+- O-RAN R1 data: `r1-dme-types` (and `r1-api-root` when it is not `smo-url`); `show-standards-coverage` lists the
+  types the system offers
 - OAuth 2.0 instead of a static token: `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret
 - Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`
 - VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret
@@ -156,6 +164,7 @@ change only the connector's own trust store.
 - blocked `certificate not trusted: …`: run `trust-producer-certificate` (see Deploy)
 - blocked `certificate changed or no longer trusted: …`: the system presents another certificate: compare its fingerprint, then trust it again
 - blocked `management system not reachable: ...`: no interface answers (stopped, address, firewall); it clears by itself once the system answers; `check-connectivity` says why
+- blocked `SFTP server's host key is not pm-sftp-host-key …`: the SFTP server presents another key: compare it, then update the option
 - active `degraded: <interfaces>`: those interfaces are unreachable, unauthorised or rate-limited; `check-connectivity` says why
 - active `N interface(s) available`: collecting
 - active `standby`: another unit is active (`ha-mode=kubernetes-lease`)
@@ -198,6 +207,9 @@ those yourself.
 
 - amd64 only.
 - Read-only: no alarm acknowledgement or configuration from Grafana.
+- O-RAN R1 standardizes how data is found and delivered, not the format of each data type: R1 items that are not
+  TS 28.111 alarm records or VES 7.x events are counted, not used.
+- The TS 28.111 alarm list is polled (no notifications).
 - Live notifications need the management system to reach the connector's port 8443 (`callback-base-url`); without
   them alarms are still read every `fault-poll-interval` seconds.
 - Some dashboards need data the management system may not offer (coordinates for the map, intent reports,

@@ -5,9 +5,9 @@
   "metadata": {
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/smo-observability@0.1.6",
+      "bom-ref": "pkg:generic/smo-observability@0.2.0",
       "name": "smo-observability",
-      "version": "0.1.6",
+      "version": "0.2.0",
       "supplier": {
         "name": "Kaldrivon"
       },
@@ -59,6 +59,26 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:pypi/asyncssh@2.24.2",
+      "name": "asyncssh",
+      "version": "2.24.2",
+      "purl": "pkg:pypi/asyncssh@2.24.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2e580c8a03a39f1d0e02b29b9cfd0a26ef8f0fd1c262dc5305ecd0e9a80d7db8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "EPL-2.0 OR GPL-2.0-or-later"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:pypi/certifi@2026.10.18",
       "name": "certifi",
       "version": "2026.10.18",
@@ -79,6 +99,28 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:pypi/cffi@2.1.1",
+      "name": "cffi",
+      "version": "2.1.1",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT-0"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:pypi/click@8.5.0",
       "name": "click",
       "version": "8.5.0",
@@ -92,6 +134,24 @@
       "licenses": [
         {
           "expression": "BSD-3-Clause"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/cryptography@51.0.1",
+      "name": "cryptography",
+      "version": "51.0.1",
+      "purl": "pkg:pypi/cryptography@51.0.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSD-3-Clause"
         }
       ]
     },
@@ -204,6 +264,24 @@
       "licenses": [
         {
           "expression": "Apache-2.0 AND BSD-2-Clause"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pycparser@3.12",
+      "name": "pycparser",
+      "version": "3.12",
+      "purl": "pkg:pypi/pycparser@3.12",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
         }
       ]
     },
@@ -384,18 +462,22 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/smo-observability@0.1.6",
+      "ref": "pkg:generic/smo-observability@0.2.0",
       "dependsOn": [
         "pkg:pypi/annotated-types@0.8.0",
         "pkg:pypi/anyio@4.15.1",
+        "pkg:pypi/asyncssh@2.24.2",
         "pkg:pypi/certifi@2026.10.18",
+        "pkg:pypi/cffi@2.1.1",
         "pkg:pypi/click@8.5.0",
+        "pkg:pypi/cryptography@51.0.1",
         "pkg:pypi/defusedxml@0.7.1",
         "pkg:pypi/h11@0.16.0",
         "pkg:pypi/httpcore@1.0.9",
         "pkg:pypi/httpx@0.29.0",
         "pkg:pypi/idna@3.20",
         "pkg:pypi/prometheus_client@0.26.0",
+        "pkg:pypi/pycparser@3.12",
         "pkg:pypi/pydantic@2.13.5",
         "pkg:pypi/pydantic_core@2.46.5",
         "pkg:pypi/pyyaml@6.0.3",

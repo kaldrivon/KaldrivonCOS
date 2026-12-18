@@ -63,6 +63,9 @@ class Instruments:
                                          "reconciliation (missed notifications or polling-only mode)",
                                          ["source", "kind"], registry=r)
         self.pm_files = Counter("smo_pm_files_total", "PM files handled, by result", ["source", "result"], registry=r)
+        self.r1_items = Counter("smo_r1_items_total", "Items received over O-RAN R1 data requests, by DME type and "
+                                "kind (alarm_record, ves_event, unrecognized)", ["source", "dme_type", "kind"],
+                                registry=r)
         self.pm_parse_failures = Counter("smo_pm_parse_failures_total", "PM documents that could not be parsed",
                                          ["source", "interface"], registry=r)
         self.stream_connections = Gauge("smo_stream_connections", "Open TS 28.532 streaming connections from the "

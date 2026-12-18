@@ -41,6 +41,10 @@ class MockProducer:
         self.unavailable = False      # answer 503 to everything (management system down behind its front end)
         self.rate_limit_next = 0      # answer 429 (Retry-After: 1) to that many requests
         self.read_only = False        # the token may read but not subscribe (403 on POST /subscriptions)
+        self.alarm_list = True        # serve TS 28.111 …/AlarmList=<id> under ProvMnS
+        self.dme_types: dict[str, dict] = {}        # R1 DME: dmeTypeId -> items a data request returns
+        self.dme_jobs: dict[str, dict] = {}
+        self.dme_not_ready = 0                      # answer 202 to that many pulls
         self.requests: list[tuple[str, str]] = []
         self._ids = itertools.count(1)
 
@@ -129,6 +133,12 @@ class MockProducer:
             if (g := await guard(req)):
                 return g
             dn = ",".join(p for p in req.path_params["path"].split("/") if p)
+            if dn.rsplit(",", 1)[-1].startswith("AlarmList=") and self.alarm_list:   # TS 28.111 alarm list
+                base = dn.rsplit(",", 1)[0]
+                recs = {k: {"alarmId": k, **v} for k, v in self.alarms.items()
+                        if v["objectInstance"] == base or v["objectInstance"].startswith(base + ",")}
+                return JSONResponse({"id": dn.rsplit("=", 1)[-1], "attributes": {
+                    "operationalState": "ENABLED", "numOfAlarmRecords": len(recs), "alarmRecords": recs}})
             m = self.mois.get(dn)
             below = [d for d in self.mois if d.startswith(dn + ",")]
             if m is None and below and req.query_params.get("scopeType") in ("BASE_NTH_LEVEL", "BASE_ALL", "BASE_SUBTREE"):
@@ -223,7 +233,59 @@ class MockProducer:
             items = self.resources[off:off + lim]
             return JSONResponse(items, headers={"X-Total-Count": str(len(self.resources))})
 
+        async def dme_types(req):
+            if (g := await guard(req)):
+                return g
+            out = []
+            for tid in self.dme_types:
+                ns, name, ver = tid.split(":")
+                out.append({"dmeTypeDefinition": {
+                    "dmeTypeId": {"namespace": ns, "name": name, "version": ver}, "metadata": {"dataCategory": ["test"]},
+                    "dataProductionSchema": {"type": "object"},
+                    "dataDeliverySchemas": [{"type": "JSON_SCHEMA", "deliverySchemaId": f"{name}-json-1", "schema": "{}"}],
+                    "dataDeliveryMechanisms": [{"dataDeliveryMethod": "PULL_HTTP"}]},
+                    "dataDeliveryMode": ["ONE_TIME", "CONTINUOUS"]})
+            return JSONResponse(out)
+
+        async def dme_create(req):
+            if (g := await guard(req)):
+                return g
+            b = await req.json()
+            if b.get("dmeTypeId") not in self.dme_types or b.get("dataDeliveryMode") != "ONE_TIME" \
+                    or b.get("dataDeliveryMethod") != "PULL_HTTP" or not isinstance(b.get("productionJobDefinition"), dict):
+                return JSONResponse({"status": 400, "cause": "bad job"}, 400)
+            jid = f"job-{next(self._ids)}"
+            self.dme_jobs[jid] = b
+            uri = f"{base_url}/r1/data-access/v2/data-jobs/{jid}/data"
+            return JSONResponse({**b, "dataJobId": jid, "pullDeliveryDetailsHttp": {"dataPullUri": uri}}, 201,
+                                headers={"Location": f"/r1/data-access/v2/data-jobs/{jid}"})
+
+        async def dme_data(req):
+            if (g := await guard(req)):
+                return g
+            j = self.dme_jobs.get(req.path_params["jid"])
+            if j is None:
+                return JSONResponse({"status": 404}, 404)
+            if self.dme_not_ready:
+                self.dme_not_ready -= 1
+                return Response(status_code=202, headers={"Retry-After": "0"})
+            return JSONResponse(self.dme_types[j["dmeTypeId"]])
+
+        async def dme_delete(req):
+            if (g := await guard(req)):
+                return g
+            self.dme_jobs.pop(req.path_params["jid"], None)
+            return Response(status_code=204)
+
         routes = []
+        if "r1" in self.offer:
+            routes += [Route("/r1/data-discovery/v2/dme-types", dme_types),
+                       Route("/r1/data-access/v2/data-jobs", dme_create, methods=["POST"]),
+                       Route("/r1/data-access/v2/data-jobs/{jid}/data", dme_data),
+                       Route("/r1/data-access/v2/data-jobs/{jid}", dme_delete, methods=["DELETE"])]
+        if "3gpp-rel18" in self.offer:              # Rel-18 onwards: no Fault Supervision MnS, alarms in the AlarmList
+            routes += [Route(f"{pb}/{{path:path}}", prov), Route(f"{db}/files", files),
+                       Route(f"{self.root}/files/{{name}}", file)]
         if "3gpp" in self.offer:
             routes += [Route(f"{fb}/alarms", alarms), Route(f"{fb}/alarms/alarmCount", count),
                        Route(f"{fb}/subscriptions", subscribe, methods=["POST"]),
